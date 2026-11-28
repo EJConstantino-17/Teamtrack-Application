@@ -1,0 +1,26 @@
+@model ProjectInvitationPreview
+@{
+    ViewData["Title"] = "Project invitation";
+}
+
+<h1>@ViewData["Title"]</h1>
+
+@if (TempData["WorkspaceNotice"] is string notice)
+{
+    <p class="alert alert-info" role="status">@notice</p>
+}
+
+@if (Model.IsAvailable)
+{
+    <p>You have been invited to join <strong>@Model.ProjectTitle</strong> in @Model.GroupName.</p>
+    <form asp-action="Join" method="post">
+        <input type="hidden" name="code" value="@ViewData["Code"]" />
+        <button type="submit" class="btn btn-primary">Accept invitation</button>
+    </form>
+}
+else
+{
+    <p>This invitation is no longer available.</p>
+}
+
+<a asp-action="Index" class="d-inline-block mt-3">My projects</a>

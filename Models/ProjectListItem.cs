@@ -1,3 +1,3 @@
 namespace TeamTrack.Models;
 
-public record ProjectListItem(string Title, string GroupName);
+public record ProjectListItem(int Id, string Title, string GroupName, bool IsCompleted, bool IsArchived);
