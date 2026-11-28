@@ -8,7 +8,7 @@ public class HomeController : Controller
 {
     public IActionResult Index()
     {
-        return View();
+        return User.Identity?.IsAuthenticated == true ? RedirectToAction("Index", "Projects") : View();
     }
 
     public IActionResult Privacy()
