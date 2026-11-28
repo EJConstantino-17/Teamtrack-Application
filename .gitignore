@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# TeamTrack Markdown files
+*.[mM][dD]
+![rR][eE][aA][dD][mM][eE].[mM][dD]
