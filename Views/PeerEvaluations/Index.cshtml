@@ -1,6 +1,9 @@
 @model PeerEvaluationWorkspace
 @using TeamTrack.Services
 @{
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = Model.ProjectId;
+    ViewData["WorkspacePaneClass"] = "evaluation-workspace";
     ViewData["Title"] = "Peer evaluation";
     var criteria = new[]
     {
@@ -11,8 +14,9 @@
     };
 }
 
-<a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@Model.ProjectId">@Model.ProjectTitle dashboard</a>
-<h1 class="my-3">@ViewData["Title"]</h1>
+<header class="dashboard-header">
+    <div><h1>Peer evaluation</h1><p class="text-body-secondary mb-0">Rate teammate contributions. Results show anonymous averages.</p></div>
+</header>
 
 @if (TempData["EvaluationNotice"] is string notice)
 {
@@ -21,7 +25,8 @@
 
 @if (!Model.HasStarted)
 {
-    <p>Peer evaluation has not opened.</p>
+    <section class="dashboard-card project-form-panel">
+        <p>Peer evaluation has not opened.</p>
     @if (Model.CanOpen)
     {
         <form asp-action="Open" asp-route-projectId="@Model.ProjectId" method="post">
@@ -32,6 +37,7 @@
     {
         <p>At least two active members are required.</p>
     }
+    </section>
 }
 else if (Model.IsOpen)
 {
@@ -49,42 +55,60 @@ else if (Model.IsOpen)
     }
     else
     {
-        <p>Rate every teammate from 1 (lowest) to 5 (highest). You can submit once.</p>
-        <form asp-action="Submit" asp-route-projectId="@Model.ProjectId" method="post">
-            @for (var index = 0; index < Model.Targets.Count; index++)
-            {
-                var target = Model.Targets[index];
-                <fieldset class="border rounded p-3 mb-3">
-                    <legend class="float-none w-auto px-2 fs-5">@target.Name</legend>
-                    <input type="hidden" name="Ratings[@index].MemberId" value="@target.MemberId" />
-                    <div class="row row-cols-1 row-cols-sm-2 g-3 mb-3">
+        <form asp-action="Submit" asp-route-projectId="@Model.ProjectId" method="post"
+              class="workspace-feature-grid evaluation-grid" data-evaluation-form>
+            <section class="dashboard-card" data-evaluation-navigation hidden>
+                <h2 class="mb-2">Teammates to rate</h2>
+                <div class="evaluation-targets">
+                    @for (var index = 0; index < Model.Targets.Count; index++)
+                    {
+                        <button type="button" data-evaluation-target="@index" aria-controls="evaluation-target-@index">
+                            <span>@Model.Targets[index].Name</span>
+                            <small data-evaluation-target-status></small>
+                        </button>
+                    }
+                </div>
+            </section>
+            <div class="dashboard-card">
+                <p class="text-body-secondary">Rate every teammate once. 1 is lowest and 5 is highest.</p>
+                @for (var index = 0; index < Model.Targets.Count; index++)
+                {
+                    var target = Model.Targets[index];
+                    <section id="evaluation-target-@index" data-evaluation-panel aria-labelledby="teammate-@index">
+                        <h2 id="teammate-@index" class="mb-2">@target.Name</h2>
+                        <input type="hidden" name="Ratings[@index].MemberId" value="@target.MemberId" />
                         @foreach (var criterion in criteria)
                         {
-                            var id = $"rating-{index}-{criterion.Key}";
-                            <div class="col">
-                                <label for="@id" class="form-label">@criterion.Label</label>
-                                <select id="@id" name="Ratings[@index].@criterion.Key" class="form-select" required>
-                                    <option value="">Select a rating</option>
+                            <fieldset class="evaluation-criterion">
+                                <legend>@criterion.Label</legend>
+                                <div class="evaluation-scores">
                                     @for (var value = 1; value <= 5; value++)
                                     {
-                                        <option value="@value">@value</option>
+                                        var id = $"rating-{index}-{criterion.Key}-{value}";
+                                        <input id="@id" name="Ratings[@index].@criterion.Key" value="@value"
+                                               type="radio" class="btn-check" required />
+                                        <label for="@id">@value</label>
                                     }
-                                </select>
-                            </div>
+                                </div>
+                            </fieldset>
                         }
-                    </div>
-                    <label for="comment-@index" class="form-label">Comment (optional)</label>
-                    <textarea id="comment-@index" name="Ratings[@index].Comment" maxlength="1000" rows="2"
-                              class="form-control"></textarea>
-                </fieldset>
-            }
-            <button type="submit" class="btn btn-primary">Submit evaluation</button>
+                        <label for="comment-@index" class="form-label mt-2">Comment (optional)</label>
+                        <textarea id="comment-@index" name="Ratings[@index].Comment" maxlength="1000" rows="2"
+                                  class="form-control" placeholder="What should this teammate keep doing or improve?"></textarea>
+                    </section>
+                }
+                <div class="project-actions justify-content-end mt-3">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-evaluation-next hidden>Next teammate</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Submit evaluation</button>
+                </div>
+            </div>
         </form>
     }
 }
 else
 {
-    <h2 class="h4">Average ratings</h2>
+    <section class="dashboard-card">
+    <h2 class="mb-2">Average ratings</h2>
     <p>Averages appear for teammates who received at least @PeerEvaluationService.MinimumRatingsToPublish ratings.</p>
     @if (Model.Averages.Count == 0)
     {
@@ -93,7 +117,7 @@ else
     else
     {
         <div class="table-responsive">
-            <table class="table table-striped align-middle">
+            <table class="table workspace-table">
                 <thead>
                     <tr>
                         <th scope="col">Member</th>
@@ -118,4 +142,9 @@ else
             </table>
         </div>
     }
+    </section>
+}
+
+@section Scripts {
+    <script src="~/js/peer-evaluation.js" asp-append-version="true"></script>
 }
