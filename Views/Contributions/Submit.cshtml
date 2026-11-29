@@ -17,7 +17,9 @@
     <p>Upload a file up to 10 MB or enter a link.</p>
     <div class="mb-3">
         <label asp-for="File" class="form-label"></label>
-        <input asp-for="File" type="file" class="form-control" />
+        <input asp-for="File" type="file" class="form-control" data-max-upload-bytes="@SubmitDeliverableInput.MaxFileBytes"
+               aria-describedby="deliverable-size-error" />
+        <span id="deliverable-size-error" class="text-danger" aria-live="polite"></span>
         <span asp-validation-for="File" class="text-danger"></span>
     </div>
     <div class="mb-3">
@@ -36,4 +38,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/deliverable-upload.js" asp-append-version="true"></script>
 }
