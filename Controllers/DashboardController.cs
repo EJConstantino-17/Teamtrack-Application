@@ -19,7 +19,8 @@ public class DashboardController(ApplicationDbContext db, UserManager<Applicatio
         var userId = users.GetUserId(User);
         var memberships = db.ProjectMembers.AsNoTracking()
             .Where(member => member.UserId == userId && member.RemovedAt == null);
-        var actor = await memberships.Include(member => member.Project).ThenInclude(project => project.Group)
+        var actor = await memberships.Include(member => member.User)
+            .Include(member => member.Project).ThenInclude(project => project.Group)
             .SingleOrDefaultAsync(member => member.ProjectId == projectId, ct);
         if (actor is null)
         {
@@ -65,7 +66,7 @@ public class DashboardController(ApplicationDbContext db, UserManager<Applicatio
         var project = actor.Project;
         return View(new ProjectDashboard(projectId, project.Title, project.Group.Name, project.TargetEndDate,
             project.ArchivedAt.HasValue ? "Archived" : project.CompletedAt.HasValue ? "Completed" : "Active",
-            actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(project), projects,
+            actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(project), actor.User.FullName, actor.IsLeader, now, projects,
             totals.GetValueOrDefault(ProjectTaskStatus.NotStarted)?.Count ?? 0,
             totals.GetValueOrDefault(ProjectTaskStatus.InProgress)?.Count ?? 0,
             totals.GetValueOrDefault(ProjectTaskStatus.ForReview)?.Count ?? 0,

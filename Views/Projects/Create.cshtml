@@ -3,9 +3,10 @@
     ViewData["Title"] = "Create project";
 }
 
-<h1>@ViewData["Title"]</h1>
+<a asp-action="Index" class="project-back">My projects</a>
+<header class="project-heading"><h1>Create project</h1></header>
 
-<form asp-action="Create" method="post" class="col-lg-8">
+<form asp-action="Create" method="post" class="project-panel project-form-panel">
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
     <div class="mb-3">
         <label asp-for="GroupId" class="form-label">Group</label>
@@ -41,8 +42,10 @@
             <span asp-validation-for="TargetEndDate" class="text-danger"></span>
         </div>
     </div>
-    <button type="submit" class="btn btn-primary">Create project</button>
-    <a asp-action="Index" class="btn btn-link">Cancel</a>
+    <div class="project-actions">
+        <button type="submit" class="btn btn-primary">Create project</button>
+        <a asp-action="Index" class="btn btn-link">Cancel</a>
+    </div>
 </form>
 
 @section Scripts {

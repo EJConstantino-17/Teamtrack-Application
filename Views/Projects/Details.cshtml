@@ -2,85 +2,107 @@
 @{
     ViewData["Title"] = Model.Project.Title;
     var invitationLink = TempData[$"InviteLink:{Model.Project.Id}"] as string;
+    var status = Model.Project.ArchivedAt.HasValue ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active";
 }
 
-<a asp-action="Index">My projects</a>
-<h1 class="mt-2">@Model.Project.Title</h1>
-<p class="text-body-secondary">@Model.Project.Group.Name</p>
-<a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-primary mb-3">Dashboard</a>
-<a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Tasks and deadlines</a>
-<a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Contributions</a>
-<a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Peer evaluation</a>
-<a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Activity history</a>
-<p style="white-space: pre-wrap">@Model.Project.Description</p>
+<a asp-action="Index" class="project-back">My projects</a>
+<header class="project-heading">
+    <div>
+        <h1>@Model.Project.Title</h1>
+        <p class="text-body-secondary mb-0">@Model.Project.Group.Name</p>
+    </div>
+    <span class="project-status @(status == "Active" ? "project-status-active" : null)">@status</span>
+</header>
 
-<dl class="row">
-    <dt class="col-sm-3">Start date</dt>
-    <dd class="col-sm-9">@Model.Project.StartDate.ToString("d")</dd>
-    <dt class="col-sm-3">Target end date</dt>
-    <dd class="col-sm-9">@Model.Project.TargetEndDate.ToString("d")</dd>
-    <dt class="col-sm-3">Status</dt>
-    <dd class="col-sm-9">@(Model.Project.ArchivedAt.HasValue ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active")</dd>
-</dl>
+<nav class="project-navigation" aria-label="Project navigation">
+    <a asp-action="Details" asp-route-id="@Model.Project.Id" aria-current="page">Project details</a>
+    <a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@Model.Project.Id">Dashboard</a>
+    <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.Project.Id">Tasks and deadlines</a>
+    <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.Project.Id">Contributions</a>
+    <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.Project.Id">Peer evaluation</a>
+    <a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.Project.Id">Activity history</a>
+</nav>
 
 @if (TempData["WorkspaceNotice"] is string notice)
 {
     <p class="alert alert-info" role="status">@notice</p>
 }
 
-@if (Model.IsLeader && !Model.IsReadOnly && invitationLink is not null)
-{
-    <div class="mb-4">
-        <label for="invite-link" class="form-label">One-time invitation link</label>
-        <input id="invite-link" class="form-control" value="@invitationLink" readonly />
-    </div>
-}
+<div class="project-details-grid">
+    <div class="project-panel-stack">
+        <section class="project-panel" aria-labelledby="overview-heading">
+            <h2 id="overview-heading">Overview</h2>
+            <p class="project-description">@Model.Project.Description</p>
+            <dl class="project-dates">
+                <div><dt>Start date</dt><dd>@Model.Project.StartDate.ToString("MMM d, yyyy")</dd></div>
+                <div><dt>Target end date</dt><dd>@Model.Project.TargetEndDate.ToString("MMM d, yyyy")</dd></div>
+            </dl>
+        </section>
 
-<section aria-labelledby="members-heading">
-    <h2 id="members-heading">Members (@Model.Members.Count of @Model.MemberLimit)</h2>
-    <ul class="list-group mb-3">
-        @foreach (var member in Model.Members)
+        @if (Model.IsLeader)
         {
-            <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span>@member.Name <small class="text-body-secondary">(@(member.IsLeader ? "Leader" : "Member"))</small></span>
-                @if (Model.IsLeader && !Model.IsReadOnly && !member.IsLeader)
-                {
-                    <form asp-action="RemoveMember" asp-route-id="@Model.Project.Id" method="post">
-                        <input type="hidden" name="memberId" value="@member.Id" />
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove <span class="visually-hidden">@member.Name</span></button>
-                    </form>
-                }
-            </li>
+            <section class="project-panel" aria-labelledby="manage-heading">
+                <h2 id="manage-heading">Manage project</h2>
+                <div class="project-actions">
+                    @if (!Model.IsReadOnly)
+                    {
+                        <form asp-action="Complete" asp-route-id="@Model.Project.Id" method="post">
+                            <button type="submit" class="btn btn-outline-primary">Mark completed</button>
+                        </form>
+                    }
+                    @if (!Model.Project.ArchivedAt.HasValue)
+                    {
+                        <form asp-action="Archive" asp-route-id="@Model.Project.Id" method="post">
+                            <button type="submit" class="btn btn-outline-secondary">Archive project</button>
+                        </form>
+                    }
+                    <a asp-action="Create" asp-route-groupId="@Model.Project.ProjectGroupId" class="btn btn-link">New project in this group</a>
+                </div>
+            </section>
         }
-    </ul>
-</section>
+    </div>
 
-@if (Model.IsLeader)
-{
-    @if (!Model.IsReadOnly && Model.Members.Count < Model.MemberLimit)
-    {
-        <form asp-action="Invite" asp-route-id="@Model.Project.Id" method="post" class="mb-4 col-md-7">
-            <label class="form-label" for="recipient">Invite by email or username</label>
-            <input id="recipient" name="recipient" maxlength="256" class="form-control mb-2"
-                   aria-describedby="invite-help" />
-            <p class="form-text" id="invite-help">Leave blank to create a shareable link. Links expire after seven days.</p>
-            <button class="btn btn-primary" type="submit">Create invitation</button>
-        </form>
-    }
+    <section class="project-panel" aria-labelledby="members-heading">
+        <div class="project-card-heading project-section-heading">
+            <h2 id="members-heading">Members</h2>
+            <span class="text-body-secondary">@Model.Members.Count of @Model.MemberLimit</span>
+        </div>
+        <ul class="project-members">
+            @foreach (var member in Model.Members)
+            {
+                <li>
+                    <div class="project-member-name">
+                        <strong>@member.Name</strong>
+                        <span class="text-body-secondary">@(member.IsLeader ? "Leader" : "Member")</span>
+                    </div>
+                    @if (Model.IsLeader && !Model.IsReadOnly && !member.IsLeader)
+                    {
+                        <form asp-action="RemoveMember" asp-route-id="@Model.Project.Id" method="post">
+                            <input type="hidden" name="memberId" value="@member.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove <span class="visually-hidden">@member.Name</span></button>
+                        </form>
+                    }
+                </li>
+            }
+        </ul>
 
-    <div class="d-flex flex-wrap gap-2 mt-4">
-        @if (!Model.IsReadOnly)
+        @if (Model.IsLeader && !Model.IsReadOnly && invitationLink is not null)
         {
-            <form asp-action="Complete" asp-route-id="@Model.Project.Id" method="post">
-                <button type="submit" class="btn btn-outline-primary">Mark completed</button>
+            <div class="project-invite-link">
+                <label for="invite-link" class="form-label">One-time invitation link</label>
+                <input id="invite-link" class="form-control" value="@invitationLink" readonly />
+            </div>
+        }
+
+        @if (Model.IsLeader && !Model.IsReadOnly && Model.Members.Count < Model.MemberLimit)
+        {
+            <form asp-action="Invite" asp-route-id="@Model.Project.Id" method="post" class="project-invite">
+                <label class="form-label" for="recipient">Invite by email or username</label>
+                <input id="recipient" name="recipient" maxlength="256" class="form-control"
+                       aria-describedby="invite-help" />
+                <p class="form-text" id="invite-help">Leave blank to create a shareable link. Links expire after seven days.</p>
+                <button class="btn btn-primary" type="submit">Create invitation</button>
             </form>
         }
-        @if (!Model.Project.ArchivedAt.HasValue)
-        {
-            <form asp-action="Archive" asp-route-id="@Model.Project.Id" method="post">
-                <button type="submit" class="btn btn-outline-secondary">Archive project</button>
-            </form>
-        }
-        <a asp-action="Create" asp-route-groupId="@Model.Project.ProjectGroupId" class="btn btn-link">New project in this group</a>
-    </div>
-}
+    </section>
+</div>

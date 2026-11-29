@@ -1,0 +1,264 @@
+.workspace-shell {
+    --workspace-canvas: #f3f5fa;
+    --workspace-border: #dfe5f0;
+    --workspace-ink: #172239;
+    --workspace-blue: #3456e1;
+    --workspace-link: #2447ba;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin-bottom: 0;
+    background: var(--workspace-canvas);
+    color: var(--workspace-ink);
+}
+
+.workspace-container {
+    max-width: 74rem;
+    --bs-gutter-x: clamp(1.5rem, 4vw, 3rem);
+}
+
+.workspace-header {
+    background: #fff;
+    border-bottom: 1px solid var(--workspace-border);
+}
+
+.workspace-header .workspace-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    color: var(--workspace-ink);
+    font-size: 1rem;
+    font-weight: 750;
+    word-break: normal;
+}
+
+.workspace-mark {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: .5rem;
+    background: var(--workspace-blue);
+    color: white;
+}
+
+.workspace-header .nav-link {
+    border-radius: .45rem;
+    padding-inline: .7rem;
+    color: #41516c;
+    font-size: .9rem;
+}
+
+.workspace-header .nav-link:is(:hover, :focus-visible, .workspace-nav-current) {
+    background: #e8edff;
+    color: var(--workspace-link);
+}
+
+.workspace-content {
+    flex: 1;
+    padding-block: clamp(1.1rem, 3vw, 2.25rem);
+}
+
+.workspace-footer {
+    padding-block: .85rem;
+    border-top: 1px solid var(--workspace-border);
+    background: white;
+    color: #54627b;
+    font-size: .82rem;
+}
+
+.workspace-footer .container {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+}
+
+.workspace-shell .btn-primary {
+    --bs-btn-bg: #3456e1;
+    --bs-btn-border-color: #3456e1;
+    --bs-btn-hover-bg: #2946be;
+    --bs-btn-hover-border-color: #2946be;
+    --bs-btn-active-bg: #253fa9;
+    --bs-btn-active-border-color: #253fa9;
+}
+
+.project-heading,
+.project-card-heading,
+.project-actions,
+.project-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .55rem .85rem;
+}
+
+.project-heading,
+.project-card-heading {
+    justify-content: space-between;
+}
+
+.project-heading {
+    margin-block: .25rem 1.15rem;
+}
+
+.project-heading h1 {
+    margin: 0;
+    font-size: clamp(1.45rem, 3vw, 2rem);
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+
+.project-back {
+    display: inline-block;
+    margin-bottom: .5rem;
+    color: var(--workspace-link);
+    font-size: .875rem;
+}
+
+.project-panel {
+    min-width: 0;
+    padding: clamp(.9rem, 2.5vw, 1.35rem);
+    border: 1px solid var(--workspace-border);
+    border-radius: .75rem;
+    background: #fff;
+    overflow-wrap: anywhere;
+}
+
+.project-panel h2 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: .65rem;
+}
+
+.project-empty {
+    max-width: 40rem;
+}
+
+.project-form-panel {
+    max-width: 42rem;
+}
+
+.project-grid,
+.project-members {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.project-grid,
+.project-details-grid,
+.project-panel-stack,
+.project-dates {
+    display: grid;
+    gap: .9rem;
+}
+
+.project-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.project-card-title {
+    color: var(--workspace-link);
+    font-weight: 700;
+}
+
+.project-card > p {
+    margin-top: .3rem;
+}
+
+.project-status {
+    display: inline-block;
+    border-radius: 999px;
+    padding: .2rem .6rem;
+    background: #edf0f5;
+    color: #41516c;
+    white-space: nowrap;
+    font-size: .78rem;
+    font-weight: 650;
+}
+
+.project-status-active {
+    background: #e4f3ec;
+    color: #145f40;
+}
+
+.project-navigation {
+    margin-bottom: 1rem;
+    padding: .45rem;
+    border: 1px solid var(--workspace-border);
+    border-radius: .7rem;
+    background: #fff;
+}
+
+.project-navigation a {
+    padding: .4rem .55rem;
+    border-radius: .4rem;
+    color: var(--workspace-link);
+    font-size: .875rem;
+    text-decoration: none;
+}
+
+.project-navigation a:is(:hover, :focus-visible, [aria-current="page"]) {
+    background: #e8edff;
+    text-decoration: underline;
+}
+
+.project-details-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+}
+
+.project-description {
+    white-space: pre-wrap;
+}
+
+.project-dates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 0;
+}
+
+.project-dates dt {
+    color: #54627b;
+    font-size: .8rem;
+}
+
+.project-dates dd,
+.project-section-heading h2 {
+    margin-bottom: 0;
+}
+
+.project-members li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .45rem;
+    padding-block: .65rem;
+    border-bottom: 1px solid var(--workspace-border);
+}
+
+.project-member-name {
+    display: grid;
+    gap: .1rem;
+}
+
+.project-member-name span {
+    font-size: .8rem;
+}
+
+.project-invite,
+.project-invite-link {
+    margin-top: 1rem;
+}
+
+@media (max-width: 767px) {
+    .project-details-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .workspace-header .navbar-nav {
+        margin-top: .35rem;
+    }
+}
