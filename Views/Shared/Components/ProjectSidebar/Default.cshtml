@@ -1,0 +1,75 @@
+@model ProjectSidebarModel
+@{
+    var activeController = ViewContext.RouteData.Values["controller"] as string;
+    var switchController = activeController is "Tasks" or "Contributions" ? activeController : "Dashboard";
+    var memberName = string.IsNullOrWhiteSpace(Model.MemberName) ? "Account" : Model.MemberName;
+    var nameParts = memberName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    var initials = nameParts.Length > 1 ? $"{nameParts[0][0]}{nameParts[^1][0]}" : nameParts[0][..1];
+    string? Current(string controller) => controller == activeController ? "page" : null;
+    string NavClass(string controller) => controller == activeController ? "nav-link active" : "nav-link";
+}
+<aside class="dashboard-sidebar workspace-header">
+    <a class="workspace-brand" asp-controller="Projects" asp-action="Index">
+        <span class="workspace-mark" aria-hidden="true">&#10003;</span> TeamTrack
+    </a>
+    <div class="dashboard-project-picker">
+        <span class="dashboard-picker-label" id="dashboard-picker-label">Projects</span>
+        @if (Model.Projects.Count > 1)
+        {
+            <details class="dashboard-project-switcher">
+                <summary aria-labelledby="dashboard-picker-label dashboard-current-project">
+                    <span class="dashboard-picker-text" id="dashboard-current-project">
+                        <strong>@Model.Title</strong>
+                        <small>@Model.GroupName</small>
+                    </span>
+                    <span class="dashboard-profile-arrow" aria-hidden="true"></span>
+                </summary>
+                <ul class="dashboard-project-options" aria-label="Available projects">
+                    @foreach (var project in Model.Projects)
+                    {
+                        <li>
+                            <a asp-controller="@switchController" asp-action="Index" asp-route-projectId="@project.Id"
+                               aria-current="@(project.Id == Model.ProjectId ? "page" : null)">
+                                <span class="dashboard-picker-text">
+                                    <strong>@project.Title</strong>
+                                    <small>@project.GroupName</small>
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </details>
+        }
+        else
+        {
+            <div class="dashboard-project-current">
+                <span class="dashboard-picker-text">
+                    <strong>@Model.Title</strong>
+                    <small>@Model.GroupName</small>
+                </span>
+            </div>
+        }
+    </div>
+    <nav class="nav nav-pills flex-column" aria-label="Project navigation">
+        <a asp-controller="Projects" asp-action="Create" class="nav-link dashboard-new-project">+ New project</a>
+        <a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("Dashboard")" aria-current="@Current("Dashboard")">Dashboard</a>
+        <a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="nav-link">Project details</a>
+        <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("Tasks")" aria-current="@Current("Tasks")">Tasks</a>
+        <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("Contributions")" aria-current="@Current("Contributions")">Contributions</a>
+        <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("PeerEvaluations")" aria-current="@Current("PeerEvaluations")">Peer evaluation</a>
+        <a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("ActivityHistory")" aria-current="@Current("ActivityHistory")">Activity history</a>
+    </nav>
+    <details class="dashboard-account">
+        <summary>
+            <span class="dashboard-avatar" aria-hidden="true">@initials.ToUpperInvariant()</span>
+            <span class="dashboard-profile-name">
+                <strong>@memberName</strong>
+                <small>@(Model.IsLeader ? "Group leader" : "Group member")</small>
+            </span>
+            <span class="dashboard-profile-arrow" aria-hidden="true"></span>
+        </summary>
+        <nav aria-label="Account navigation">
+            <partial name="_LoginPartial" />
+        </nav>
+    </details>
+</aside>

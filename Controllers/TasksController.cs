@@ -49,6 +49,11 @@ public class TasksController(
             item.Assignments.Select(assignment => assignment.FullName).ToArray(),
             item.Assignments.Any(assignment => assignment.ProjectMemberId == actor.Id))).ToArray();
 
+        if (actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(actor.Project))
+        {
+            await LoadFormAsync(actor, null, ct);
+        }
+
         return View(new TaskWorkspace(projectId, actor.Project.Title, actor.IsLeader,
             ProjectWorkspaceService.IsReadOnly(actor.Project), DateTimeOffset.UtcNow, rows));
     }

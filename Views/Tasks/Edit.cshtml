@@ -1,50 +1,16 @@
 @model EditTaskInput
 @{
-    var projectId = ViewData["ProjectId"];
-    var taskId = ViewData["TaskId"];
-    ViewData["Title"] = taskId is null ? "Create task" : "Edit task";
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = ViewData["ProjectId"];
+    ViewData["Title"] = ViewData["TaskId"] is null ? "Create task" : "Edit task";
 }
 
-<h1>@ViewData["Title"]</h1>
-<form asp-action="Edit" asp-route-projectId="@projectId" asp-route-id="@taskId" method="post" class="col-lg-8">
-    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
-    <div class="mb-3">
-        <label asp-for="Title" class="form-label"></label>
-        <input asp-for="Title" class="form-control" />
-        <span asp-validation-for="Title" class="text-danger"></span>
-    </div>
-    <div class="mb-3">
-        <label asp-for="Description" class="form-label"></label>
-        <textarea asp-for="Description" class="form-control" rows="4"></textarea>
-        <span asp-validation-for="Description" class="text-danger"></span>
-    </div>
-    <div class="mb-3">
-        <label asp-for="Deadline" class="form-label"></label>
-        <input asp-for="Deadline" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
-        <span asp-validation-for="Deadline" class="text-danger"></span>
-    </div>
-    <div class="mb-3">
-        <label asp-for="Priority" class="form-label"></label>
-        <input asp-for="Priority" class="form-control" />
-        <span asp-validation-for="Priority" class="text-danger"></span>
-    </div>
-    <fieldset class="mb-3">
-        <legend class="fs-6">Assignees</legend>
-        @foreach (var assignee in (Microsoft.AspNetCore.Mvc.Rendering.MultiSelectList)ViewData["Assignees"]!)
-        {
-            var id = $"assignee-{assignee.Value}";
-            <div class="form-check">
-                <input class="form-check-input" type="checkbox" name="AssigneeIds" id="@id" value="@assignee.Value"
-                       checked="@Model.AssigneeIds.Contains(int.Parse(assignee.Value!))" />
-                <label class="form-check-label" for="@id">@assignee.Text</label>
-            </div>
-        }
-        <span asp-validation-for="AssigneeIds" class="text-danger"></span>
-    </fieldset>
-    <button type="submit" class="btn btn-primary">Save task</button>
-    <a asp-action="Index" asp-route-projectId="@projectId" class="btn btn-link">Cancel</a>
-</form>
+<header class="dashboard-header"><h1>@ViewData["Title"]</h1></header>
+<section class="dashboard-card project-form-panel">
+    <partial name="_TaskForm" model="Model" />
+</section>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/task-assignees.js" asp-append-version="true"></script>
 }
