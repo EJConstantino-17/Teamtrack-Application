@@ -18,7 +18,7 @@ else
         @foreach (var project in Model)
         {
             <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
-                <a asp-action="Details" asp-route-id="@project.Id" class="fw-semibold">@project.Title</a>
+                <a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@project.Id" class="fw-semibold">@project.Title</a>
                 <span class="text-body-secondary">@project.GroupName</span>
                 @if (project.IsArchived || project.IsCompleted)
                 {
