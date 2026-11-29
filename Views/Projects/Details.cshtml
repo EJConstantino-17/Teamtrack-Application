@@ -10,6 +10,7 @@
 <a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-primary mb-3">Dashboard</a>
 <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Tasks and deadlines</a>
 <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Contributions</a>
+<a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Peer evaluation</a>
 <p style="white-space: pre-wrap">@Model.Project.Description</p>
 
 <dl class="row">

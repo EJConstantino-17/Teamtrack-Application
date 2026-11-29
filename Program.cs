@@ -30,6 +30,7 @@ builder.Services.AddTransient<IEmailSender, IdentityEmailSender>();
 builder.Services.AddScoped<ProjectWorkspaceService>();
 builder.Services.AddScoped<ProjectTaskService>();
 builder.Services.AddScoped<ContributionService>();
+builder.Services.AddScoped<PeerEvaluationService>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();

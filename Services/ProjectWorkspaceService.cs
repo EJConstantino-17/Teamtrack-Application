@@ -152,6 +152,11 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.Success, id.Value);
         }
 
+        if (await PeerEvaluationService.IsOpenAsync(db, id.Value, ct))
+        {
+            return (WorkspaceResult.EvaluationOpen, id.Value);
+        }
+
         if (await ActiveMembers(id.Value).CountAsync(ct) >= MemberLimit)
         {
             return (WorkspaceResult.Full, id.Value);
@@ -188,6 +193,11 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         if (IsReadOnly(leader.Project))
         {
             return WorkspaceResult.ReadOnly;
+        }
+
+        if (await PeerEvaluationService.IsOpenAsync(db, id, ct))
+        {
+            return WorkspaceResult.EvaluationOpen;
         }
 
         var member = await ActiveMembers(id).Include(item => item.User)
@@ -240,6 +250,13 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         }
 
         var now = DateTimeOffset.UtcNow;
+        var evaluation = await db.PeerEvaluations.FindAsync([id], ct);
+        if (evaluation is { ClosedAt: null })
+        {
+            evaluation.ClosedAt = now;
+            Log(leader, "PeerEvaluationClosed", "Closed peer evaluation when closing the project.", now);
+        }
+
         if (archive)
         {
             project.ArchivedAt = now;
@@ -318,5 +335,6 @@ public enum WorkspaceResult
     AlreadyMember,
     Full,
     ReassignmentRequired,
+    EvaluationOpen,
     Unavailable
 }
