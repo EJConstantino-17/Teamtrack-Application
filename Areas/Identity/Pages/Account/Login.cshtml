@@ -1,0 +1,38 @@
+@page
+@model TeamTrack.Areas.Identity.Pages.Account.LoginModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Log in";
+    ViewData["AuthPage"] = "Login";
+    ViewData["ReturnUrl"] = Model.ReturnUrl;
+}
+
+<h1 id="auth-heading">Welcome back</h1>
+<p class="auth-description">Log in to open your project workspaces.</p>
+<form method="post" asp-route-returnUrl="@Model.ReturnUrl">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="auth-field">
+        <label asp-for="Input.Email"></label>
+        <input asp-for="Input.Email" type="email" class="form-control" autocomplete="username" placeholder="you@school.edu" />
+        <span asp-validation-for="Input.Email" class="text-danger"></span>
+    </div>
+    <div class="auth-field">
+        <label asp-for="Input.Password"></label>
+        <input asp-for="Input.Password" class="form-control" autocomplete="current-password" placeholder="Enter your password" />
+        <span asp-validation-for="Input.Password" class="text-danger"></span>
+    </div>
+    <div class="auth-options">
+        <label asp-for="Input.RememberMe" class="auth-checkbox">
+            <input asp-for="Input.RememberMe" class="form-check-input" /> Keep me logged in
+        </label>
+        <a asp-page="./ForgotPassword">Forgot password?</a>
+    </div>
+    <button type="submit" class="btn auth-submit">Log in</button>
+</form>
+
+<p class="auth-alternate">New to TeamTrack? <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl">Create an account</a></p>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

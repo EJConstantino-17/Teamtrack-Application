@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - TeamTrack</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
+</head>
+<body class="auth-page">
+    <div class="auth-shell">
+        <aside class="auth-intro" aria-label="About TeamTrack">
+            <a class="auth-brand" asp-area="" asp-controller="Home" asp-action="Index">
+                <span class="auth-mark" aria-hidden="true">&#10003;</span> TeamTrack
+            </a>
+            <div class="auth-intro-copy">
+                <p class="auth-intro-title">Know who's doing what, before the deadline does.</p>
+                <p>One workspace for your group project. Assign tasks, track deadlines, and keep a fair record of every member's contribution.</p>
+                <ul>
+                    <li>Clear tasks and deadlines for everyone</li>
+                    <li>Progress you can see at a glance</li>
+                    <li>Peer feedback at the end of the project</li>
+                </ul>
+            </div>
+            <p class="auth-intro-footer">TeamTrack: Group Project Accountability and Collaboration System</p>
+        </aside>
+        <main class="auth-main">
+            <section class="auth-card @(ViewData["AuthPage"] as string == "Register" ? "auth-card-register" : null)" aria-labelledby="auth-heading">
+                <nav class="auth-tabs" aria-label="Account options">
+                    <a asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@ViewData["ReturnUrl"]"
+                       aria-current="@((string?)ViewData["AuthPage"] == "Login" ? "page" : null)">Log in</a>
+                    <a asp-area="Identity" asp-page="/Account/Register" asp-route-returnUrl="@ViewData["ReturnUrl"]"
+                       aria-current="@((string?)ViewData["AuthPage"] == "Register" ? "page" : null)">Register</a>
+                </nav>
+                @if (TempData["RegistrationMessage"] is string registrationMessage)
+                {
+                    <p class="alert alert-success" role="status">@registrationMessage</p>
+                }
+                @RenderBody()
+            </section>
+        </main>
+    </div>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
