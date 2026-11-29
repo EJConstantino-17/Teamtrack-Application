@@ -186,14 +186,12 @@
 }
 
 .dashboard-metrics,
-.dashboard-status,
 .dashboard-panels {
     display: grid;
     gap: .75rem;
 }
 
-.dashboard-metrics,
-.dashboard-status {
+.dashboard-metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
@@ -216,8 +214,7 @@
     margin: 0;
 }
 
-.dashboard-metrics dt,
-.dashboard-status dt {
+.dashboard-metrics dt {
     color: #47556e;
     font-size: .78rem;
 }
@@ -240,11 +237,6 @@
     width: 100%;
 }
 
-.dashboard-status dd {
-    font-weight: 650;
-    margin: .15rem 0 0;
-}
-
 .dashboard-list {
     list-style: none;
     margin: 0;
@@ -262,8 +254,7 @@
     padding: .55rem 0;
 }
 
-.dashboard-list small,
-.dashboard-timezone {
+.dashboard-list small {
     color: #54627b;
     display: block;
     font-size: .73rem;
@@ -275,10 +266,6 @@
 
 .dashboard-activity li {
     display: block;
-}
-
-.dashboard-timezone {
-    margin: .65rem 0 0;
 }
 
 @media (max-width: 767px) {
@@ -299,8 +286,7 @@
 }
 
 @media (max-width: 575px) {
-    .dashboard-metrics,
-    .dashboard-status {
+    .dashboard-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -801,5 +787,76 @@
         position: sticky;
         top: 0;
         background: #fff;
+    }
+}
+
+.dashboard-overview {
+    padding: clamp(.65rem, 1.5vw, 1.15rem);
+    font-size: .72rem;
+}
+
+.dashboard-overview .dashboard-header,
+.dashboard-overview .dashboard-metrics {
+    margin-bottom: .6rem;
+}
+
+.dashboard-overview .dashboard-metrics,
+.dashboard-overview .dashboard-panels {
+    gap: .55rem;
+}
+
+.dashboard-overview .dashboard-card {
+    padding: .55rem .65rem;
+}
+
+.dashboard-overview .dashboard-metrics dd {
+    font-size: 1.15rem;
+    line-height: 1.25;
+}
+
+.dashboard-overview .dashboard-card h2 {
+    font-size: .81rem;
+}
+
+.dashboard-overview .dashboard-section-heading {
+    margin-bottom: .4rem;
+}
+
+.dashboard-overview .dashboard-list li {
+    padding-block: .32rem;
+}
+
+.dashboard-panel-scroll {
+    min-height: 0;
+    max-height: 15rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+@media (min-width: 768px) {
+    .dashboard-overview {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .dashboard-overview .dashboard-panels {
+        flex: 1;
+        min-height: 0;
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    .dashboard-list-panel {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        max-height: 100%;
+    }
+
+    .dashboard-list-panel .dashboard-section-heading {
+        flex-shrink: 0;
+    }
+
+    .dashboard-panel-scroll {
+        max-height: none;
     }
 }

@@ -12,7 +12,7 @@ namespace TeamTrack.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class DashboardController(ApplicationDbContext db, UserManager<ApplicationUser> users) : Controller
 {
-    private const int PreviewCount = 5;
+    private const int PreviewCount = 20;
 
     public async Task<IActionResult> Index(int projectId, CancellationToken ct)
     {
@@ -41,16 +41,6 @@ public class DashboardController(ApplicationDbContext db, UserManager<Applicatio
         var overdue = await DeadlinePreviewAsync(openTasks.Where(task => task.Deadline < now), ct);
         var upcoming = await DeadlinePreviewAsync(openTasks.Where(task => task.Deadline >= now), ct);
 
-        var completed = await tasks.Where(task => task.Status == ProjectTaskStatus.Done && task.ApprovedAt.HasValue)
-            .OrderByDescending(task => task.ApprovedAt).ThenByDescending(task => task.Id)
-            .Take(PreviewCount)
-            .Select(task => new DashboardTask(task.Title, task.ApprovedAt!.Value,
-                db.TaskAssignments.Where(assignment => assignment.ProjectId == projectId
-                    && assignment.ProjectTaskId == task.Id && assignment.CompletedAt.HasValue)
-                    .OrderBy(assignment => assignment.Member.User.FullName)
-                    .Select(assignment => assignment.Member.User.FullName).ToList()))
-            .ToListAsync(ct);
-
         var activity = await db.ProjectActivities.AsNoTracking().Where(item => item.ProjectId == projectId)
             .OrderByDescending(item => item.OccurredAt).ThenByDescending(item => item.Id)
             .Take(PreviewCount)
@@ -61,11 +51,9 @@ public class DashboardController(ApplicationDbContext db, UserManager<Applicatio
         return View(new ProjectDashboard(projectId, project.Title, project.Group.Name, project.TargetEndDate,
             project.ArchivedAt.HasValue ? "Archived" : project.CompletedAt.HasValue ? "Completed" : "Active",
             actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(project), now,
-            totals.GetValueOrDefault(ProjectTaskStatus.NotStarted)?.Count ?? 0,
-            totals.GetValueOrDefault(ProjectTaskStatus.InProgress)?.Count ?? 0,
-            totals.GetValueOrDefault(ProjectTaskStatus.ForReview)?.Count ?? 0,
+            totals.Values.Sum(row => row.Count),
             totals.GetValueOrDefault(ProjectTaskStatus.Done)?.Count ?? 0,
-            totals.Values.Sum(row => row.Overdue), overdue, upcoming, completed, activity));
+            totals.Values.Sum(row => row.Overdue), overdue, upcoming, activity));
     }
 
     private Task<List<DashboardTask>> DeadlinePreviewAsync(IQueryable<ProjectTask> tasks, CancellationToken ct) =>
