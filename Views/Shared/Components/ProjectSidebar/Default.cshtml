@@ -1,6 +1,7 @@
 @model ProjectSidebarModel
 @{
     var activeController = ViewContext.RouteData.Values["controller"] as string;
+    var isProjectDetails = activeController == "Projects" && (ViewContext.RouteData.Values["action"] as string) == "Details";
     var switchController = activeController is "Tasks" or "Contributions" or "PeerEvaluations" or "ActivityHistory" ? activeController : "Dashboard";
     var memberName = string.IsNullOrWhiteSpace(Model.MemberName) ? "Account" : Model.MemberName;
     var nameParts = memberName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -53,7 +54,7 @@
     <nav class="nav nav-pills flex-column" aria-label="Project navigation">
         <a asp-controller="Projects" asp-action="Create" class="nav-link dashboard-new-project">+ New project</a>
         <a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("Dashboard")" aria-current="@Current("Dashboard")">Dashboard</a>
-        <a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="nav-link">Project details</a>
+        <a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="nav-link @(isProjectDetails ? "active" : null)" aria-current="@(isProjectDetails ? "page" : null)">Project details</a>
         <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("Tasks")" aria-current="@Current("Tasks")">Tasks</a>
         <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("Contributions")" aria-current="@Current("Contributions")">Contributions</a>
         <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="@NavClass("PeerEvaluations")" aria-current="@Current("PeerEvaluations")">Peer evaluation</a>
