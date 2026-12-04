@@ -1,5 +1,4 @@
 @model PeerEvaluationWorkspace
-@using TeamTrack.Services
 @{
     Layout = "_ProjectWorkspaceLayout";
     ViewData["WorkspaceProjectId"] = Model.ProjectId;
@@ -15,7 +14,7 @@
 }
 
 <header class="dashboard-header">
-    <div><h1>Peer evaluation</h1><p class="text-body-secondary mb-0">Rate teammate contributions. Results show anonymous averages.</p></div>
+    <div><h1>Peer evaluation</h1><p class="text-body-secondary mb-0">Rate teammate contributions. Results show average scores.</p></div>
 </header>
 
 @if (TempData["EvaluationNotice"] is string notice)
@@ -70,7 +69,7 @@ else if (Model.IsOpen)
                 </div>
             </section>
             <div class="dashboard-card">
-                <p class="text-body-secondary">Rate every teammate once. 1 is lowest and 5 is highest.</p>
+                <p class="text-body-secondary">Rate every teammate once. 1 is lowest and 5 is highest. Comments are shared with their recipient after closing. In small teams, recipients may infer who wrote a comment.</p>
                 @for (var index = 0; index < Model.Targets.Count; index++)
                 {
                     var target = Model.Targets[index];
@@ -109,7 +108,8 @@ else
 {
     <section class="dashboard-card">
     <h2 class="mb-2">Average ratings</h2>
-    <p>Averages appear for teammates who received at least @PeerEvaluationService.MinimumRatingsToPublish ratings.</p>
+    <p>Averages appear after a teammate receives @Model.MinimumRatings @(Model.MinimumRatings == 1 ? "rating" : "ratings").</p>
+        <p>Rater names are hidden. In small teams, scores or comments may still reveal who submitted them.</p>
     @if (Model.Averages.Count == 0)
     {
         <p>No averages are available for this evaluation.</p>
@@ -142,6 +142,26 @@ else
             </table>
         </div>
     }
+    </section>
+}
+
+@if (Model.HasStarted && !Model.IsOpen)
+{
+    <section class="dashboard-card mt-3">
+        <h2 class="mb-2">Comments you received</h2>
+        @if (Model.ReceivedComments.Count == 0)
+        {
+            <p class="mb-0 text-body-secondary">No comments were submitted for you.</p>
+        }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (var comment in Model.ReceivedComments)
+                {
+                    <li class="list-group-item px-0 project-description text-break">@comment</li>
+                }
+            </ul>
+        }
     </section>
 }
 
