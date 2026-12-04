@@ -62,6 +62,24 @@
                     }
                     <a asp-action="Create" asp-route-groupId="@Model.Project.ProjectGroupId" class="btn btn-sm btn-link">New project in this group</a>
                 </div>
+                @if (!Model.IsReadOnly && Model.Members.Any(member => !member.IsLeader))
+                {
+                    <details class="mt-3">
+                        <summary>Transfer leadership</summary>
+                        <form asp-action="TransferLeadership" asp-route-id="@Model.Project.Id" method="post" class="mt-2">
+                            <label for="successor" class="form-label">New project leader</label>
+                            <select id="successor" name="memberId" class="form-select form-select-sm" required>
+                                <option value="">Choose a member</option>
+                                @foreach (var member in Model.Members.Where(member => !member.IsLeader))
+                                {
+                                    <option value="@member.Id">@member.Name</option>
+                                }
+                            </select>
+                            <p class="form-text">The selected member becomes leader. You remain in the project as a member.</p>
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Transfer leadership</button>
+                        </form>
+                    </details>
+                }
             </section>
         }
     </div>

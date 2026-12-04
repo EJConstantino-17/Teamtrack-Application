@@ -197,6 +197,11 @@ public class ProjectsController(
         WorkspaceResponse(id, await workspaces.RemoveAsync(id, memberId, UserId, ct), "Member removed.");
 
     [HttpPost]
+    public async Task<IActionResult> TransferLeadership(int id, int memberId, CancellationToken ct) =>
+        WorkspaceResponse(id, await workspaces.TransferLeadershipAsync(id, memberId, UserId, ct),
+            "Project leadership transferred.");
+
+    [HttpPost]
     public async Task<IActionResult> Complete(int id, CancellationToken ct) =>
         WorkspaceResponse(id, await workspaces.CloseAsync(id, false, UserId, ct), "Project marked as completed.");
 
