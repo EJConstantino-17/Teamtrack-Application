@@ -1,0 +1,100 @@
+@model TaskWorkspace
+@{
+    ViewData["Title"] = "Tasks and deadlines";
+    var myOpenTasks = Model.Tasks.Where(task => task.AssignedToMe && task.Status != ProjectTaskStatus.Done).ToArray();
+    var overdueCount = myOpenTasks.Count(task => task.Deadline < Model.Now);
+    var upcomingCount = myOpenTasks.Count(task => task.Deadline >= Model.Now
+        && task.Deadline <= Model.Now.AddDays(2));
+}
+
+<a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId">@Model.ProjectTitle</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
+    <h1 class="mb-0">@ViewData["Title"]</h1>
+    @if (Model.IsLeader && !Model.IsReadOnly)
+    {
+        <a asp-action="Edit" asp-route-projectId="@Model.ProjectId" class="btn btn-primary">Create task</a>
+    }
+</div>
+
+@if (TempData["TaskNotice"] is string notice)
+{
+    <p class="alert alert-info" role="status">@notice</p>
+}
+
+@if (Model.IsReadOnly)
+{
+    <p>This project is read-only.</p>
+}
+
+@if (overdueCount > 0 || upcomingCount > 0)
+{
+    <p class="alert alert-warning">Your tasks: @overdueCount overdue, @upcomingCount due in the next 48 hours.</p>
+}
+
+@if (Model.Tasks.Count == 0)
+{
+    <p>No tasks have been created for this project yet.</p>
+}
+
+@foreach (var task in Model.Tasks)
+{
+    var overdue = task.Status != ProjectTaskStatus.Done && task.Deadline < Model.Now;
+    var editable = !Model.IsReadOnly && task.Status is ProjectTaskStatus.NotStarted or ProjectTaskStatus.InProgress;
+    <article class="card mb-3">
+        <div class="card-body">
+            <h2 class="h5">@task.Title</h2>
+            @if (!string.IsNullOrWhiteSpace(task.Description))
+            {
+                <p class="mb-2" style="white-space: pre-wrap">@task.Description</p>
+            }
+            <p class="mb-1"><strong>Assignees</strong> @string.Join(", ", task.Assignees)
+                @if (task.AssignedToMe)
+                {
+                    <span class="badge text-bg-info">Assigned to you</span>
+                }
+            </p>
+            <p class="mb-1"><strong>Deadline</strong> @task.Deadline.ToString("MMM d, yyyy HH:mm") (UTC+08:00)</p>
+            <p class="mb-2"><strong>Status</strong> @task.StatusLabel
+                @if (overdue)
+                {
+                    <span class="badge text-bg-danger">Overdue</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(task.Priority))
+                {
+                    <span class="badge text-bg-secondary">Priority: @task.Priority</span>
+                }
+            </p>
+            @if (editable && (Model.IsLeader || task.AssignedToMe))
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    @if (Model.IsLeader)
+                    {
+                        <a asp-action="Edit" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id"
+                           class="btn btn-sm btn-outline-secondary">Edit task</a>
+                    }
+                    @if (task.AssignedToMe)
+                    {
+                        <form asp-action="Status" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id"
+                              method="post" class="d-flex flex-wrap gap-2">
+                            <label for="status-@task.Id" class="visually-hidden">Status for @task.Title</label>
+                            <select name="status" id="status-@task.Id" class="form-select form-select-sm w-auto">
+                                <option value="NotStarted" selected="@(task.Status == ProjectTaskStatus.NotStarted)">Not started</option>
+                                <option value="InProgress" selected="@(task.Status == ProjectTaskStatus.InProgress)">In progress</option>
+                                <option value="ForReview">For review</option>
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-primary">Update status</button>
+                        </form>
+                    }
+                </div>
+            }
+            @if (Model.IsLeader && !Model.IsReadOnly && task.Status == ProjectTaskStatus.ForReview)
+            {
+                <form asp-action="Review" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id"
+                      method="post" class="d-flex flex-wrap gap-2">
+                    <button name="approve" value="true" type="submit" class="btn btn-sm btn-success">Approve</button>
+                    <button name="approve" value="false" type="submit" class="btn btn-sm btn-outline-secondary">Return for revision</button>
+                </form>
+            }
+        </div>
+    </article>
+}

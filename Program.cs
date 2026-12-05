@@ -28,6 +28,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.Configure<IdentityEmailOptions>(builder.Configuration.GetSection("IdentityEmail"));
 builder.Services.AddTransient<IEmailSender, IdentityEmailSender>();
 builder.Services.AddScoped<ProjectWorkspaceService>();
+builder.Services.AddScoped<ProjectTaskService>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();

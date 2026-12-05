@@ -198,6 +198,25 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         }
 
         var now = DateTimeOffset.UtcNow;
+        var isSoleAssignee = await db.TaskAssignments.AnyAsync(assignment =>
+            assignment.ProjectId == id && assignment.ProjectMemberId == member.Id
+            && assignment.UnassignedAt == null && assignment.Task.Status != ProjectTaskStatus.Done
+            && !db.TaskAssignments.Any(other => other.ProjectId == id
+                && other.ProjectTaskId == assignment.ProjectTaskId && other.ProjectMemberId != member.Id
+                && other.UnassignedAt == null && other.Member.RemovedAt == null), ct);
+        if (isSoleAssignee)
+        {
+            return WorkspaceResult.ReassignmentRequired;
+        }
+
+        var openAssignments = await db.TaskAssignments.Where(assignment =>
+            assignment.ProjectId == id && assignment.ProjectMemberId == member.Id
+            && assignment.UnassignedAt == null && assignment.Task.Status != ProjectTaskStatus.Done).ToListAsync(ct);
+        foreach (var assignment in openAssignments)
+        {
+            assignment.UnassignedAt = now;
+        }
+
         member.RemovedAt = now;
         Log(leader, "MemberRemoved", $"Removed {member.User.FullName} from the project.", now);
         await db.SaveChangesAsync(ct);
@@ -245,7 +264,7 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             .SingleOrDefaultAsync(item => item.UserId == userId && item.IsLeader, ct);
 
     // Serialize membership and lifecycle writes for a workspace, including the seat count.
-    private async Task<IDbContextTransaction> LockProjectAsync(int id, CancellationToken ct)
+    internal async Task<IDbContextTransaction> LockProjectAsync(int id, CancellationToken ct)
     {
         var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         try
@@ -265,7 +284,7 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         }
     }
 
-    private void Log(ProjectMember actor, string type, string description, DateTimeOffset now) =>
+    internal void Log(ProjectMember actor, string type, string description, DateTimeOffset now) =>
         db.ProjectActivities.Add(new ProjectActivity
         {
             Project = actor.Project,
@@ -276,7 +295,7 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             OccurredAt = now
         });
 
-    private static bool IsReadOnly(Project project) =>
+    internal static bool IsReadOnly(Project project) =>
         project.CompletedAt.HasValue || project.ArchivedAt.HasValue;
 
     private static bool IsAvailable(ProjectInvitation invitation, DateTimeOffset now) =>
@@ -298,5 +317,6 @@ public enum WorkspaceResult
     ReadOnly,
     AlreadyMember,
     Full,
+    ReassignmentRequired,
     Unavailable
 }

@@ -28,3 +28,9 @@ For inbox delivery, configure `IdentityEmail:Host`, `IdentityEmail:Port` (defaul
 From **My projects**, choose **Create project**. Create a new group with its first project, or select a group you already created. The creator becomes project leader. From the project page, the leader can invite by email or username, or leave the recipient blank to copy a one-time link. An invitee signs in, opens the link, and accepts the invitation. Each project supports up to 12 active members, including its leader.
 
 F2 uses the same email configuration as password reset. Development email invitations are written to the same pickup folder when SMTP is unconfigured. To share a link across computers, use a TeamTrack URL the invitee can reach.
+
+## Tasks and deadlines (F3)
+
+Open a project and choose **Tasks and deadlines**. The project leader creates tasks, sets deadlines in Philippine time (UTC+08:00), and assigns one or more active members. Assigned members can update a task and submit it **For review**. The leader can approve it as **Done** or return it for revision. Unfinished tasks appear as **Overdue** after the deadline, and assignees see reminders for overdue tasks and deadlines within 48 hours.
+
+New assignees receive an assignment email using the existing `IdentityEmail` settings. In Development without SMTP, messages go to `obj/identity-email`.
