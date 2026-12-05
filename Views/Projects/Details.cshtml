@@ -1,0 +1,81 @@
+@model ProjectWorkspace
+@{
+    ViewData["Title"] = Model.Project.Title;
+    var invitationLink = TempData[$"InviteLink:{Model.Project.Id}"] as string;
+}
+
+<a asp-action="Index">My projects</a>
+<h1 class="mt-2">@Model.Project.Title</h1>
+<p class="text-body-secondary">@Model.Project.Group.Name</p>
+<p style="white-space: pre-wrap">@Model.Project.Description</p>
+
+<dl class="row">
+    <dt class="col-sm-3">Start date</dt>
+    <dd class="col-sm-9">@Model.Project.StartDate.ToString("d")</dd>
+    <dt class="col-sm-3">Target end date</dt>
+    <dd class="col-sm-9">@Model.Project.TargetEndDate.ToString("d")</dd>
+    <dt class="col-sm-3">Status</dt>
+    <dd class="col-sm-9">@(Model.Project.ArchivedAt.HasValue ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active")</dd>
+</dl>
+
+@if (TempData["WorkspaceNotice"] is string notice)
+{
+    <p class="alert alert-info" role="status">@notice</p>
+}
+
+@if (Model.IsLeader && !Model.IsReadOnly && invitationLink is not null)
+{
+    <div class="mb-4">
+        <label for="invite-link" class="form-label">One-time invitation link</label>
+        <input id="invite-link" class="form-control" value="@invitationLink" readonly />
+    </div>
+}
+
+<section aria-labelledby="members-heading">
+    <h2 id="members-heading">Members (@Model.Members.Count of @Model.MemberLimit)</h2>
+    <ul class="list-group mb-3">
+        @foreach (var member in Model.Members)
+        {
+            <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>@member.Name <small class="text-body-secondary">(@(member.IsLeader ? "Leader" : "Member"))</small></span>
+                @if (Model.IsLeader && !Model.IsReadOnly && !member.IsLeader)
+                {
+                    <form asp-action="RemoveMember" asp-route-id="@Model.Project.Id" method="post">
+                        <input type="hidden" name="memberId" value="@member.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove <span class="visually-hidden">@member.Name</span></button>
+                    </form>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
+@if (Model.IsLeader)
+{
+    @if (!Model.IsReadOnly && Model.Members.Count < Model.MemberLimit)
+    {
+        <form asp-action="Invite" asp-route-id="@Model.Project.Id" method="post" class="mb-4 col-md-7">
+            <label class="form-label" for="recipient">Invite by email or username</label>
+            <input id="recipient" name="recipient" maxlength="256" class="form-control mb-2"
+                   aria-describedby="invite-help" />
+            <p class="form-text" id="invite-help">Leave blank to create a shareable link. Links expire after seven days.</p>
+            <button class="btn btn-primary" type="submit">Create invitation</button>
+        </form>
+    }
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+        @if (!Model.IsReadOnly)
+        {
+            <form asp-action="Complete" asp-route-id="@Model.Project.Id" method="post">
+                <button type="submit" class="btn btn-outline-primary">Mark completed</button>
+            </form>
+        }
+        @if (!Model.Project.ArchivedAt.HasValue)
+        {
+            <form asp-action="Archive" asp-route-id="@Model.Project.Id" method="post">
+                <button type="submit" class="btn btn-outline-secondary">Archive project</button>
+            </form>
+        }
+        <a asp-action="Create" asp-route-groupId="@Model.Project.ProjectGroupId" class="btn btn-link">New project in this group</a>
+    </div>
+}

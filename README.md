@@ -22,3 +22,9 @@ Registration uses an email address and a password of at least eight characters. 
 In the Development environment, password reset messages are written to `obj/identity-email` as `.eml` files when SMTP is unconfigured. Open the message in an email client that renders .eml files, then click **Reset your password** while the app is running on the same address. A text editor shows the raw quoted-printable email, including line breaks and encoded equals signs that must be decoded before opening the link. Treat these files as sensitive and remove them after testing.
 
 For inbox delivery, configure `IdentityEmail:Host`, `IdentityEmail:Port` (default 587, STARTTLS), `IdentityEmail:FromAddress`, and `IdentityEmail:PublicBaseUrl` (the app's HTTPS origin). If your SMTP server requires credentials, set `IdentityEmail:UserName` and `IdentityEmail:Password` through Visual Studio **Manage User Secrets** for local development or protected environment configuration for deployment.
+
+## Groups and projects (F2)
+
+From **My projects**, choose **Create project**. Create a new group with its first project, or select a group you already created. The creator becomes project leader. From the project page, the leader can invite by email or username, or leave the recipient blank to copy a one-time link. An invitee signs in, opens the link, and accepts the invitation. Each project supports up to 12 active members, including its leader.
+
+F2 uses the same email configuration as password reset. Development email invitations are written to the same pickup folder when SMTP is unconfigured. To share a link across computers, use a TeamTrack URL the invitee can reach.
