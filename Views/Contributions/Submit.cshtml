@@ -1,0 +1,39 @@
+@model SubmitDeliverableInput
+@{
+    ViewData["Title"] = "Submit deliverable";
+    var projectId = ViewData["ProjectId"];
+}
+
+<h1>@ViewData["Title"]</h1>
+<form asp-action="Submit" asp-route-projectId="@projectId" method="post" enctype="multipart/form-data" class="col-lg-8">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="mb-3">
+        <label asp-for="TaskId" class="form-label"></label>
+        <select asp-for="TaskId" asp-items="ViewBag.Tasks" class="form-select">
+            <option value="">Project deliverable</option>
+        </select>
+        <span asp-validation-for="TaskId" class="text-danger"></span>
+    </div>
+    <p>Upload a file up to 10 MB or enter a link.</p>
+    <div class="mb-3">
+        <label asp-for="File" class="form-label"></label>
+        <input asp-for="File" type="file" class="form-control" />
+        <span asp-validation-for="File" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="LinkUrl" class="form-label"></label>
+        <input asp-for="LinkUrl" type="url" class="form-control" />
+        <span asp-validation-for="LinkUrl" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Notes" class="form-label"></label>
+        <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
+        <span asp-validation-for="Notes" class="text-danger"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Submit deliverable</button>
+    <a asp-action="Index" asp-route-projectId="@projectId" class="btn btn-link">Cancel</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

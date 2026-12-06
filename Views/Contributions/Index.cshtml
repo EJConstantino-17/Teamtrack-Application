@@ -1,0 +1,97 @@
+@model ContributionWorkspace
+@using TeamTrack.Services
+@{
+    ViewData["Title"] = "Contributions";
+    string DisplayTime(DateTimeOffset time) => time.ToOffset(ProjectTaskService.DeadlineOffset).ToString("MMM d, yyyy HH:mm");
+}
+
+<a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId">@Model.ProjectTitle</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
+    <h1 class="mb-0">@ViewData["Title"]</h1>
+    @if (!Model.IsReadOnly)
+    {
+        <a asp-action="Submit" asp-route-projectId="@Model.ProjectId" class="btn btn-primary">Submit deliverable</a>
+    }
+</div>
+
+@if (TempData["ContributionNotice"] is string notice)
+{
+    <p class="alert alert-info" role="status">@notice</p>
+}
+
+@if (Model.IsReadOnly)
+{
+    <p>This project is read-only.</p>
+}
+
+<p class="text-body-secondary">Times are shown in Philippine time (UTC+08:00).</p>
+
+@foreach (var member in Model.Members)
+{
+    <section class="card mb-3">
+        <div class="card-body">
+            <h2 class="h5">@member.Name
+                @if (member.IsRemoved)
+                {
+                    <span class="badge text-bg-secondary">Former member</span>
+                }
+            </h2>
+            <dl class="row row-cols-2 row-cols-md-4">
+                <div class="col"><dt>Assigned tasks</dt><dd>@member.Tasks.Count</dd></div>
+                <div class="col"><dt>Completed tasks</dt><dd>@member.CompletedCount</dd></div>
+                <div class="col"><dt>On-time submissions</dt><dd>@member.OnTimeCount</dd></div>
+                <div class="col"><dt>Late submissions</dt><dd>@member.LateCount</dd></div>
+            </dl>
+
+            @if (member.Tasks.Count > 0)
+            {
+                <h3 class="h6">Task record</h3>
+                <ul>
+                    @foreach (var task in member.Tasks)
+                    {
+                        <li>@task.Title · Assigned @DisplayTime(task.AssignedAt)
+                            @if (task.CompletedAt is { } completedAt)
+                            {
+                                <span> · Approved @DisplayTime(completedAt)</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+
+            <h3 class="h6">Deliverables</h3>
+            @if (member.Submissions.Count == 0)
+            {
+                <p class="mb-0 text-body-secondary">No deliverables submitted yet.</p>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var item in member.Submissions)
+                    {
+                        <li class="list-group-item px-0">
+                            <p class="mb-1"><strong>@(item.TaskTitle ?? "Project deliverable")</strong>
+                                · Submitted @DisplayTime(item.SubmittedAt)
+                                <span class="badge text-bg-secondary">@(item.IsLate switch { true => "Late", false => "On time", null => "No deadline" })</span>
+                            </p>
+                            @if (item.FileName is not null)
+                            {
+                                <a class="text-break" asp-action="Download" asp-route-projectId="@Model.ProjectId"
+                                   asp-route-id="@item.Id">Download @item.FileName</a>
+                            }
+                            @if (item.LinkUrl is not null && Uri.TryCreate(item.LinkUrl, UriKind.Absolute, out var link)
+                                && link.Scheme is "http" or "https")
+                            {
+                                <a class="text-break" href="@link.AbsoluteUri" rel="noreferrer">Open submitted link</a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(item.Notes))
+                            {
+                                <p class="mb-0 text-break" style="white-space: pre-wrap">@item.Notes</p>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+}

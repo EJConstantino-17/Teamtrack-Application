@@ -34,3 +34,9 @@ F2 uses the same email configuration as password reset. Development email invita
 Open a project and choose **Tasks and deadlines**. The project leader creates tasks, sets deadlines in Philippine time (UTC+08:00), and assigns one or more active members. Assigned members can update a task and submit it **For review**. The leader can approve it as **Done** or return it for revision. Unfinished tasks appear as **Overdue** after the deadline, and assignees see reminders for overdue tasks and deadlines within 48 hours.
 
 New assignees receive an assignment email using the existing `IdentityEmail` settings. In Development without SMTP, messages go to `obj/identity-email`.
+
+## Contributions and deliverables (F4)
+
+Open a project and choose **Contributions**. Active members can submit either a file (up to 10 MB) or an HTTP/HTTPS link, with optional notes. Choose one of your assigned tasks to associate the submission with its deadline. Project-level submissions have no deadline. Members see their own records, and the leader can review the whole project's contributions, including records from former members.
+
+Uploaded files are stored under `App_Data/deliverables`, outside `wwwroot` and ignored by Git. Back up this folder together with the SQL Server database. For deployed instances, use persistent storage for that folder so files remain available after a redeploy.

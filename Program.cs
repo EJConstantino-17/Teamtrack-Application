@@ -29,6 +29,7 @@ builder.Services.Configure<IdentityEmailOptions>(builder.Configuration.GetSectio
 builder.Services.AddTransient<IEmailSender, IdentityEmailSender>();
 builder.Services.AddScoped<ProjectWorkspaceService>();
 builder.Services.AddScoped<ProjectTaskService>();
+builder.Services.AddScoped<ContributionService>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
