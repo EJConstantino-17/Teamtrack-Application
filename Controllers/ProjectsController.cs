@@ -238,6 +238,7 @@ public class ProjectsController(
         WorkspaceResult.Full => "The project has reached its 12-member limit.",
         WorkspaceResult.ReadOnly => "This project is read-only.",
         WorkspaceResult.ReassignmentRequired => "Reassign this member's open tasks before removing them.",
+        WorkspaceResult.EvaluationOpen => "Membership changes are paused while peer evaluation is open.",
         WorkspaceResult.AlreadyMember => "That person is already a project member.",
         _ => "This invitation is no longer available."
     };

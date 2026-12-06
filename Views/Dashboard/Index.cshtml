@@ -26,6 +26,7 @@
             <a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="nav-link">Project details</a>
             <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Tasks</a>
             <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Contributions</a>
+            <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Peer evaluation</a>
             <a asp-controller="Projects" asp-action="Index" class="nav-link">My projects</a>
         </nav>
     </aside>
