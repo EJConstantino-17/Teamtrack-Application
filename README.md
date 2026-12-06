@@ -40,3 +40,7 @@ New assignees receive an assignment email using the existing `IdentityEmail` set
 Open a project and choose **Contributions**. Active members can submit either a file (up to 10 MB) or an HTTP/HTTPS link, with optional notes. Choose one of your assigned tasks to associate the submission with its deadline. Project-level submissions have no deadline. Members see their own records, and the leader can review the whole project's contributions, including records from former members.
 
 Uploaded files are stored under `App_Data/deliverables`, outside `wwwroot` and ignored by Git. Back up this folder together with the SQL Server database. For deployed instances, use persistent storage for that folder so files remain available after a redeploy.
+
+## Progress dashboard (F5)
+
+Choose a project in **My projects** to open its dashboard. The dashboard shows overall completion, task status counts, the nearest deadlines, and recent project activity. Pending means unfinished and within deadline, while overdue tasks are counted separately. Use the project selector to switch workspaces or **View tasks** to see the full list.
