@@ -11,6 +11,7 @@
 <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Tasks and deadlines</a>
 <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Contributions</a>
 <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Peer evaluation</a>
+<a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.Project.Id" class="btn btn-outline-primary mb-3">Activity history</a>
 <p style="white-space: pre-wrap">@Model.Project.Description</p>
 
 <dl class="row">

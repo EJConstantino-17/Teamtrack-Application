@@ -50,3 +50,7 @@ Choose a project in **My projects** to open its dashboard. The dashboard shows o
 Open **Peer evaluation** from the project dashboard. Near the end of the project, the leader opens one evaluation. Each active member can submit ratings from 1 to 5 for every other teammate, with optional comments. The evaluation closes when everyone submits or the leader closes it. Completing or archiving the project also closes it. Joining and removing members are paused while an evaluation is open.
 
 Results show only per-criterion averages. A member's averages appear when at least three teammates have rated them, which protects individual scores in small samples.
+
+## Activity history (F7)
+
+Open **Activity history** from the project details or use **View all** in the dashboard's recent activity panel. The history shows who performed each recorded action and when, newest first. Filter by member, activity type, or an inclusive date range in Philippine time. Active project members can read the history, including records from former members and completed or archived projects.

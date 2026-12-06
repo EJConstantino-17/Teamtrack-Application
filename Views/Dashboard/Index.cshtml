@@ -27,6 +27,7 @@
             <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Tasks</a>
             <a asp-controller="Contributions" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Contributions</a>
             <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Peer evaluation</a>
+            <a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="nav-link">Activity history</a>
             <a asp-controller="Projects" asp-action="Index" class="nav-link">My projects</a>
         </nav>
     </aside>
@@ -109,7 +110,10 @@
             </section>
 
             <section class="dashboard-card">
-                <div class="dashboard-section-heading"><h2>Recent activity</h2></div>
+                <div class="dashboard-section-heading">
+                    <h2>Recent activity</h2>
+                    <a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.ProjectId">View all</a>
+                </div>
                 @if (Model.RecentActivity.Count == 0)
                 {
                     <p class="text-body-secondary mb-0">No project activity yet.</p>
