@@ -3,24 +3,26 @@
     ViewData["Title"] = "Project invitation";
 }
 
-<h1>@ViewData["Title"]</h1>
+<a asp-action="Index" class="project-back">My projects</a>
+<header class="project-heading"><h1>Project invitation</h1></header>
 
-@if (TempData["WorkspaceNotice"] is string notice)
-{
-    <p class="alert alert-info" role="status">@notice</p>
-}
+<section class="project-panel project-form-panel">
+    @if (TempData["WorkspaceNotice"] is string notice)
+    {
+        <p class="alert alert-info" role="status">@notice</p>
+    }
 
-@if (Model.IsAvailable)
-{
-    <p>You have been invited to join <strong>@Model.ProjectTitle</strong> in @Model.GroupName.</p>
-    <form asp-action="Join" method="post">
-        <input type="hidden" name="code" value="@ViewData["Code"]" />
-        <button type="submit" class="btn btn-primary">Accept invitation</button>
-    </form>
-}
-else
-{
-    <p>This invitation is no longer available.</p>
-}
-
-<a asp-action="Index" class="d-inline-block mt-3">My projects</a>
+    @if (Model.IsAvailable)
+    {
+        <h2>@Model.ProjectTitle</h2>
+        <p class="text-body-secondary">You've been invited to join this project in @Model.GroupName.</p>
+        <form asp-action="Join" method="post">
+            <input type="hidden" name="code" value="@ViewData["Code"]" />
+            <button type="submit" class="btn btn-primary">Accept invitation</button>
+        </form>
+    }
+    else
+    {
+        <p class="mb-0">This invitation is no longer available.</p>
+    }
+</section>
