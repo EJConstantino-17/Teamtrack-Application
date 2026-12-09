@@ -4,6 +4,7 @@
     ViewData["Title"] = "Dashboard";
     Layout = "_ProjectWorkspaceLayout";
     ViewData["WorkspaceProjectId"] = Model.ProjectId;
+    ViewData["WorkspacePaneClass"] = "dashboard-overview";
     string ShortDate(DateTimeOffset time) => time.ToOffset(ProjectTaskService.DeadlineOffset)
         .ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture);
     string LocalTime(DateTimeOffset time) => time.ToOffset(ProjectTaskService.DeadlineOffset).ToString("MMM d, yyyy HH:mm");
@@ -45,86 +46,64 @@
 </dl>
 
 <div class="dashboard-panels">
-    <section class="dashboard-card">
+    <section class="dashboard-card dashboard-list-panel">
         <div class="dashboard-section-heading">
             <h2>Upcoming deadlines</h2>
             <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId">View tasks</a>
         </div>
-        @if (Model.OverdueTasks.Count > 0)
-        {
+        <div class="dashboard-panel-scroll" tabindex="0" role="region" aria-label="Deadline list">
+            @if (Model.OverdueTasks.Count > 0)
+            {
 
-            <ul class="dashboard-list">
-                @foreach (var task in Model.OverdueTasks)
-                {
-                    <li><div><strong>@task.Title</strong><small>@string.Join(", ", task.Assignees)</small></div>
-                        <time datetime="@task.Date.ToString("O")" class="dashboard-date dashboard-date-overdue" aria-label="Overdue, @ShortDate(task.Date)">@ShortDate(task.Date)</time></li>
-                }
-            </ul>
-        }
-        @if (Model.UpcomingTasks.Count == 0 && Model.OverdueTasks.Count == 0)
-        {
-            <p class="text-body-secondary mb-0">No upcoming deadlines.</p>
-        }
-        else if (Model.UpcomingTasks.Count > 0)
-        {
-            <ul class="dashboard-list">
-                @foreach (var task in Model.UpcomingTasks)
-                {
-                    <li><div><strong>@task.Title</strong><small>@string.Join(", ", task.Assignees)</small></div>
-                        <time datetime="@task.Date.ToString("O")" class="dashboard-date @(task.Date <= Model.AsOf.AddDays(2) ? "dashboard-date-soon" : null)" aria-label="@(task.Date <= Model.AsOf.AddDays(2) ? "Due soon, " : "Due ")@ShortDate(task.Date)">@ShortDate(task.Date)</time></li>
-                }
-            </ul>
-        }
-        <p class="dashboard-timezone">Times are in Philippine time (UTC+08:00).</p>
+                <ul class="dashboard-list">
+                    @foreach (var task in Model.OverdueTasks)
+                    {
+                        <li><div><strong>@task.Title</strong><small>@string.Join(", ", task.Assignees)</small></div>
+                            <time datetime="@task.Date.ToString("O")" class="dashboard-date dashboard-date-overdue" aria-label="Overdue, @ShortDate(task.Date)">@ShortDate(task.Date)</time></li>
+                    }
+                </ul>
+            }
+            @if (Model.UpcomingTasks.Count == 0 && Model.OverdueTasks.Count == 0)
+            {
+                <p class="text-body-secondary mb-0">No upcoming deadlines.</p>
+            }
+            else if (Model.UpcomingTasks.Count > 0)
+            {
+                <ul class="dashboard-list">
+                    @foreach (var task in Model.UpcomingTasks)
+                    {
+                        <li><div><strong>@task.Title</strong><small>@string.Join(", ", task.Assignees)</small></div>
+                            <time datetime="@task.Date.ToString("O")" class="dashboard-date @(task.Date <= Model.AsOf.AddDays(2) ? "dashboard-date-soon" : null)" aria-label="@(task.Date <= Model.AsOf.AddDays(2) ? "Due soon, " : "Due ")@ShortDate(task.Date)">@ShortDate(task.Date)</time></li>
+                    }
+                </ul>
+            }
+        </div>
     </section>
 
-    <section class="dashboard-card">
+    <section class="dashboard-card dashboard-list-panel">
         <div class="dashboard-section-heading">
             <h2>Recent activity</h2>
             <a asp-controller="ActivityHistory" asp-action="Index" asp-route-projectId="@Model.ProjectId">View all</a>
         </div>
-        @if (Model.RecentActivity.Count == 0)
-        {
-            <p class="text-body-secondary mb-0">No project activity yet.</p>
-        }
-        else
-        {
-            <ul class="dashboard-list dashboard-activity">
-                @foreach (var activity in Model.RecentActivity)
-                {
-                    var (before, subject, after) = activity.DisplayParts();
-                    <li><strong>@activity.Actor</strong> @before@if (subject is not null)
-                        {
-                            <strong>@subject</strong>@after
-                        }
-                        <small><time datetime="@activity.OccurredAt.ToString("O")" title="@LocalTime(activity.OccurredAt)">@activity.RelativeTime(Model.AsOf)</time></small></li>
-                }
-            </ul>
-        }
+        <div class="dashboard-panel-scroll" tabindex="0" role="region" aria-label="Activity list">
+            @if (Model.RecentActivity.Count == 0)
+            {
+                <p class="text-body-secondary mb-0">No project activity yet.</p>
+            }
+            else
+            {
+                <ul class="dashboard-list dashboard-activity">
+                    @foreach (var activity in Model.RecentActivity)
+                    {
+                        var (before, subject, after) = activity.DisplayParts();
+                        <li><strong>@activity.Actor</strong> @before@if (subject is not null)
+                            {
+                                <strong>@subject</strong>@after
+                            }
+                            <small><time datetime="@activity.OccurredAt.ToString("O")" title="@LocalTime(activity.OccurredAt)">@activity.RelativeTime(Model.AsOf)</time></small></li>
+                    }
+                </ul>
+            }
+        </div>
     </section>
 </div>
-
-<dl class="dashboard-status dashboard-card mt-3" aria-label="Task status counts">
-    <div><dt>Not started</dt><dd>@Model.NotStarted</dd></div>
-    <div><dt>In progress</dt><dd>@Model.InProgress</dd></div>
-    <div><dt>For review</dt><dd>@Model.ForReview</dd></div>
-    <div><dt>Done</dt><dd>@Model.Completed</dd></div>
-</dl>
-
-<section class="dashboard-card mt-3">
-    <div class="dashboard-section-heading"><h2>Recently completed</h2></div>
-    @if (Model.CompletedTasks.Count == 0)
-    {
-        <p class="text-body-secondary mb-0">No tasks have been approved yet.</p>
-    }
-    else
-    {
-        <ul class="dashboard-list">
-            @foreach (var task in Model.CompletedTasks)
-            {
-                <li><div><strong>@task.Title</strong><small>@string.Join(", ", task.Assignees)</small></div>
-                    <time datetime="@task.Date.ToString("O")">@LocalTime(task.Date)</time></li>
-            }
-        </ul>
-    }
-</section>
