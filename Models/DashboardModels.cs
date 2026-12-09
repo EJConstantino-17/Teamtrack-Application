@@ -2,8 +2,7 @@ namespace TeamTrack.Models;
 
 public record ProjectDashboard(
     int ProjectId, string Title, string GroupName, DateOnly TargetEndDate, string ProjectStatus,
-    bool CanCreateTask, string MemberName, bool IsLeader, DateTimeOffset AsOf,
-    IReadOnlyList<DashboardProjectOption> Projects,
+    bool CanCreateTask, DateTimeOffset AsOf,
     int NotStarted, int InProgress, int ForReview, int Completed, int Overdue,
     IReadOnlyList<DashboardTask> OverdueTasks, IReadOnlyList<DashboardTask> UpcomingTasks,
     IReadOnlyList<DashboardTask> CompletedTasks, IReadOnlyList<DashboardActivity> RecentActivity)
@@ -13,8 +12,6 @@ public record ProjectDashboard(
     public int PercentComplete => Total == 0 ? 0
         : (int)Math.Round(100m * Completed / Total, MidpointRounding.AwayFromZero);
 }
-
-public record DashboardProjectOption(int Id, string Title, string GroupName);
 
 public record DashboardTask(string Title, DateTimeOffset Date, IReadOnlyList<string> Assignees);
 

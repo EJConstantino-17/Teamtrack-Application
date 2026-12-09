@@ -1,0 +1,61 @@
+@model EditTaskInput
+@{
+    var projectId = ViewData["ProjectId"];
+    var taskId = ViewData["TaskId"];
+    var isCreate = taskId is null;
+    var assignees = (Microsoft.AspNetCore.Mvc.Rendering.MultiSelectList)ViewData["Assignees"]!;
+    var selectedNames = assignees.Where(item => Model.AssigneeIds.Contains(int.Parse(item.Value!)))
+        .Select(item => item.Text).ToArray();
+}
+<form asp-action="Edit" asp-route-projectId="@projectId" asp-route-id="@taskId" method="post"
+      class="workspace-task-form @(isCreate ? "workspace-task-create" : null)">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="workspace-task-field">
+        <label asp-for="Title" class="form-label">Title</label>
+        <input asp-for="Title" class="form-control" />
+        <span asp-validation-for="Title" class="text-danger"></span>
+    </div>
+    <fieldset class="workspace-task-field">
+        <legend class="form-label">Assign to</legend>
+        <details class="workspace-assignee-picker">
+            <summary class="form-select" aria-label="Assign to">
+                <span data-assignee-summary>@(selectedNames.Length == 0 ? "Select assignees" : string.Join(", ", selectedNames))</span>
+            </summary>
+            <div class="workspace-assignee-options">
+                @foreach (var assignee in assignees)
+                {
+                    var id = $"assignee-{assignee.Value}";
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="AssigneeIds" id="@id" value="@assignee.Value"
+                               checked="@Model.AssigneeIds.Contains(int.Parse(assignee.Value!))" />
+                        <label class="form-check-label" for="@id">@assignee.Text</label>
+                    </div>
+                }
+            </div>
+        </details>
+        <span asp-validation-for="AssigneeIds" class="text-danger"></span>
+    </fieldset>
+    <div class="workspace-task-field">
+        <label asp-for="Deadline" class="form-label" title="Philippine time (UTC+08:00)">Deadline</label>
+        <input asp-for="Deadline" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+        <span asp-validation-for="Deadline" class="text-danger"></span>
+    </div>
+    <div class="workspace-task-field">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description" class="form-control" rows="2" placeholder="What exactly should be delivered?"></textarea>
+        <span asp-validation-for="Description" class="text-danger"></span>
+    </div>
+    @if (!isCreate)
+    {
+        <div class="workspace-task-field">
+            <label asp-for="Priority" class="form-label"></label>
+            <input asp-for="Priority" class="form-control" />
+            <span asp-validation-for="Priority" class="text-danger"></span>
+        </div>
+    }
+    <button type="submit" class="btn btn-primary @(isCreate ? "w-100" : null)">@(isCreate ? "Assign task" : "Save task")</button>
+    @if (!isCreate)
+    {
+        <a asp-action="Index" asp-route-projectId="@projectId" class="btn btn-link">Cancel</a>
+    }
+</form>

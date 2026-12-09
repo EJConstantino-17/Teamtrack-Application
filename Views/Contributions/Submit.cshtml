@@ -1,11 +1,13 @@
 @model SubmitDeliverableInput
 @{
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = ViewData["ProjectId"];
     ViewData["Title"] = "Submit deliverable";
     var projectId = ViewData["ProjectId"];
 }
 
-<h1>@ViewData["Title"]</h1>
-<form asp-action="Submit" asp-route-projectId="@projectId" method="post" enctype="multipart/form-data" class="col-lg-8">
+<header class="dashboard-header"><h1>Submit deliverable</h1></header>
+<form asp-action="Submit" asp-route-projectId="@projectId" method="post" enctype="multipart/form-data" class="dashboard-card project-form-panel">
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
     <div class="mb-3">
         <label asp-for="TaskId" class="form-label"></label>

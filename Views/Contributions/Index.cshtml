@@ -1,97 +1,139 @@
 @model ContributionWorkspace
 @using TeamTrack.Services
 @{
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = Model.ProjectId;
+    ViewData["WorkspacePaneClass"] = "contributions-workspace";
     ViewData["Title"] = "Contributions";
     string DisplayTime(DateTimeOffset time) => time.ToOffset(ProjectTaskService.DeadlineOffset).ToString("MMM d, yyyy HH:mm");
+    string Initials(string name)
+    {
+        var parts = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant()
+        };
+    }
 }
 
-<a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId">@Model.ProjectTitle</a>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
-    <h1 class="mb-0">@ViewData["Title"]</h1>
+<header class="dashboard-header">
+    <div><h1>Contributions</h1><p class="text-body-secondary mb-0">@Model.ProjectTitle</p></div>
     @if (!Model.IsReadOnly)
     {
-        <a asp-action="Submit" asp-route-projectId="@Model.ProjectId" class="btn btn-primary">Submit deliverable</a>
+        <a asp-action="Submit" asp-route-projectId="@Model.ProjectId" class="btn btn-sm btn-primary">Submit deliverable</a>
     }
-</div>
+</header>
 
 @if (TempData["ContributionNotice"] is string notice)
 {
     <p class="alert alert-info" role="status">@notice</p>
 }
-
 @if (Model.IsReadOnly)
 {
-    <p>This project is read-only.</p>
+    <p class="mb-2">This project is read-only.</p>
 }
 
-<p class="text-body-secondary">Times are shown in Philippine time (UTC+08:00).</p>
-
-@foreach (var member in Model.Members)
-{
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@member.Name
-                @if (member.IsRemoved)
+<div class="workspace-feature-grid workspace-feature-split" data-contribution-workspace>
+    <section class="dashboard-card contribution-panel" aria-labelledby="member-summary">
+        <h2 id="member-summary" class="mb-2">Member summary</h2>
+        <div class="table-responsive contribution-scroll" tabindex="0" role="region" aria-label="Scrollable member summary">
+            <table class="table workspace-table">
+                <thead><tr><th scope="col">Member</th><th scope="col">Assigned</th><th scope="col">Done</th><th scope="col">On time</th><th scope="col">Late</th><th scope="col">Completion</th></tr></thead>
+                <tbody>
+                @for (var index = 0; index < Model.Members.Count; index++)
                 {
-                    <span class="badge text-bg-secondary">Former member</span>
+                    var member = Model.Members[index];
+                    var percent = member.Tasks.Count == 0 ? 0 : (int)Math.Round(100m * member.CompletedCount / member.Tasks.Count);
+                    <tr>
+                        <th scope="row">
+                            <a class="contribution-member" data-contributor-link href="#contributor-@index">
+                                <span class="contribution-avatar" aria-hidden="true">@Initials(member.Name)</span>
+                                <span>@member.Name
+                                    @if (member.IsRemoved) { <small class="d-block text-body-secondary">Former member</small> }
+                                </span>
+                            </a>
+                        </th>
+                        <td>@member.Tasks.Count</td><td>@member.CompletedCount</td><td>@member.OnTimeCount</td><td>@member.LateCount</td>
+                        <td><progress value="@percent" max="100" aria-label="@member.Name completion">@percent%</progress></td>
+                    </tr>
                 }
-            </h2>
-            <dl class="row row-cols-2 row-cols-md-4">
-                <div class="col"><dt>Assigned tasks</dt><dd>@member.Tasks.Count</dd></div>
-                <div class="col"><dt>Completed tasks</dt><dd>@member.CompletedCount</dd></div>
-                <div class="col"><dt>On-time submissions</dt><dd>@member.OnTimeCount</dd></div>
-                <div class="col"><dt>Late submissions</dt><dd>@member.LateCount</dd></div>
-            </dl>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="dashboard-card contribution-panel" aria-label="Member deliverables">
+        <div class="contribution-scroll" data-contribution-records tabindex="0" role="region" aria-label="Scrollable member deliverables">
+            @for (var index = 0; index < Model.Members.Count; index++)
+            {
+                var member = Model.Members[index];
+                <article id="contributor-@index" data-contributor-record>
+                    <header class="contribution-record-heading">
+                        <span class="contribution-avatar" aria-hidden="true">@Initials(member.Name)</span>
+                        <div><h2>@member.Name</h2><p>Submitted deliverables</p></div>
+                    </header>
 
-            @if (member.Tasks.Count > 0)
-            {
-                <h3 class="h6">Task record</h3>
-                <ul>
-                    @foreach (var task in member.Tasks)
+                    @if (member.Submissions.Count == 0)
                     {
-                        <li>@task.Title · Assigned @DisplayTime(task.AssignedAt)
-                            @if (task.CompletedAt is { } completedAt)
-                            {
-                                <span> · Approved @DisplayTime(completedAt)</span>
-                            }
-                        </li>
+                        <p class="mt-2 mb-0 text-body-secondary">No deliverables submitted yet.</p>
                     }
-                </ul>
-            }
+                    else
+                    {
+                        <ul class="contribution-deliverables">
+                            @foreach (var item in member.Submissions)
+                            {
+                                <li>
+                                    @if (item.FileName is not null)
+                                    {
+                                        <a class="contribution-file" asp-action="Download" asp-route-projectId="@Model.ProjectId"
+                                           asp-route-id="@item.Id">@item.FileName</a>
+                                    }
+                                    else if (item.LinkUrl is not null && Uri.TryCreate(item.LinkUrl, UriKind.Absolute, out var link)
+                                        && link.Scheme is "http" or "https")
+                                    {
+                                        <a class="contribution-file" href="@link.AbsoluteUri" rel="noreferrer">@(item.TaskTitle ?? "Project deliverable link")</a>
+                                    }
+                                    else
+                                    {
+                                        <strong>@(item.TaskTitle ?? "Project deliverable")</strong>
+                                    }
+                                    <p class="contribution-record-meta">
+                                        @(item.IsLate switch { true => "Late", false => "On time", null => "Submitted" })
+                                        · <time datetime="@item.SubmittedAt.ToString("O")">@DisplayTime(item.SubmittedAt)</time>
+                                    </p>
+                                    @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                    {
+                                        <p class="contribution-notes">@item.Notes</p>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
 
-            <h3 class="h6">Deliverables</h3>
-            @if (member.Submissions.Count == 0)
-            {
-                <p class="mb-0 text-body-secondary">No deliverables submitted yet.</p>
-            }
-            else
-            {
-                <ul class="list-group list-group-flush">
-                    @foreach (var item in member.Submissions)
+                    @if (member.Tasks.Count > 0)
                     {
-                        <li class="list-group-item px-0">
-                            <p class="mb-1"><strong>@(item.TaskTitle ?? "Project deliverable")</strong>
-                                · Submitted @DisplayTime(item.SubmittedAt)
-                                <span class="badge text-bg-secondary">@(item.IsLate switch { true => "Late", false => "On time", null => "No deadline" })</span>
-                            </p>
-                            @if (item.FileName is not null)
-                            {
-                                <a class="text-break" asp-action="Download" asp-route-projectId="@Model.ProjectId"
-                                   asp-route-id="@item.Id">Download @item.FileName</a>
-                            }
-                            @if (item.LinkUrl is not null && Uri.TryCreate(item.LinkUrl, UriKind.Absolute, out var link)
-                                && link.Scheme is "http" or "https")
-                            {
-                                <a class="text-break" href="@link.AbsoluteUri" rel="noreferrer">Open submitted link</a>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(item.Notes))
-                            {
-                                <p class="mb-0 text-break" style="white-space: pre-wrap">@item.Notes</p>
-                            }
-                        </li>
+                        <details class="contribution-task-record">
+                            <summary>Task record</summary>
+                            <ul class="mt-2 mb-0">
+                                @foreach (var task in member.Tasks)
+                                {
+                                    <li>@task.Title · Assigned @DisplayTime(task.AssignedAt)
+                                        @if (task.CompletedAt is { } completedAt)
+                                        {
+                                            <span> · Approved @DisplayTime(completedAt)</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        </details>
                     }
-                </ul>
+                </article>
             }
         </div>
     </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/contribution-records.js" asp-append-version="true"></script>
 }

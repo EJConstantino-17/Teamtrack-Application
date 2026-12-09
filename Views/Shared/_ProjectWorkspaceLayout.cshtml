@@ -1,0 +1,21 @@
+@{
+    Layout = "_Layout";
+    ViewData["HasWorkspaceSidebar"] = true;
+    var projectId = (int)ViewData["WorkspaceProjectId"]!;
+}
+
+<div class="dashboard">
+    @await Component.InvokeAsync("ProjectSidebar", new { projectId })
+    <section class="dashboard-main @ViewData["WorkspacePaneClass"]" aria-label="@ViewData["Title"]" tabindex="0">
+        @RenderBody()
+    </section>
+</div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/dashboard.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+}
