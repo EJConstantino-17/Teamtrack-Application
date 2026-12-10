@@ -1012,3 +1012,34 @@
         background: #fff;
     }
 }
+
+.project-details-workspace {
+    padding: clamp(.75rem, 1.8vw, 1.35rem);
+}
+
+.project-details-group {
+    margin-bottom: .2rem;
+    color: #54627b;
+    font-size: .76rem;
+}
+
+.project-details-workspace .dashboard-card {
+    padding: .75rem;
+    overflow-wrap: anywhere;
+}
+
+.project-details-workspace .project-member-identity {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: .55rem;
+}
+
+.project-details-workspace .project-members li:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.project-details-workspace :is(.form-control, .form-text) {
+    font-size: .8rem;
+}
