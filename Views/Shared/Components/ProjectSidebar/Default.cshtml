@@ -1,7 +1,7 @@
 @model ProjectSidebarModel
 @{
     var activeController = ViewContext.RouteData.Values["controller"] as string;
-    var switchController = activeController is "Tasks" or "Contributions" ? activeController : "Dashboard";
+    var switchController = activeController is "Tasks" or "Contributions" or "PeerEvaluations" or "ActivityHistory" ? activeController : "Dashboard";
     var memberName = string.IsNullOrWhiteSpace(Model.MemberName) ? "Account" : Model.MemberName;
     var nameParts = memberName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     var initials = nameParts.Length > 1 ? $"{nameParts[0][0]}{nameParts[^1][0]}" : nameParts[0][..1];
