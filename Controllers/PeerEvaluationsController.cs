@@ -39,10 +39,26 @@ public class PeerEvaluationsController(
                 .ThenBy(item => item.Id).Select(item => new PeerRatingTarget(item.Id, item.User.FullName)).ToArrayAsync(ct)
             : [];
 
-        var averages = evaluation?.ClosedAt is not null
-            ? await db.PeerRatings.AsNoTracking().Where(item => item.ProjectId == projectId)
+        var isClosed = evaluation?.ClosedAt is not null;
+        var ratings = db.PeerRatings.AsNoTracking().Where(item => item.ProjectId == projectId);
+        var minimum = PeerEvaluationService.MinimumRatingsToPublish;
+        if (isClosed)
+        {
+            // Every accepted submission rates the entire evaluation roster except the rater.
+            var teammatesPerSubmission = await ratings.GroupBy(item => item.RaterMemberId)
+                .Select(group => (int?)group.Count()).MaxAsync(ct);
+            minimum = Math.Min(minimum, teammatesPerSubmission ?? minimum);
+        }
+
+        var receivedComments = isClosed
+            ? await ratings.Where(item => item.RatedMemberId == actor.Id && item.Comment != null && item.Comment != "")
+                .Select(item => item.Comment!).OrderBy(comment => comment).ToArrayAsync(ct)
+            : [];
+
+        var averages = isClosed
+            ? await ratings
                 .GroupBy(item => new { item.RatedMemberId, item.RatedMember.User.FullName })
-                .Where(group => group.Count() >= PeerEvaluationService.MinimumRatingsToPublish)
+                .Where(group => group.Count() >= minimum)
                 .OrderBy(group => group.Key.FullName).ThenBy(group => group.Key.RatedMemberId)
                 .Select(group => new PeerEvaluationAverage(group.Key.FullName,
                     group.Average(item => (decimal)item.QualityOfWork),
@@ -53,7 +69,7 @@ public class PeerEvaluationsController(
 
         return View(new PeerEvaluationWorkspace(projectId, actor.Project.Title,
             actor.IsLeader && !readOnly && evaluation is null && count >= 2,
-            actor.IsLeader && isOpen, isOpen, submitted, evaluation is not null, count, targets, averages));
+            actor.IsLeader && isOpen, isOpen, submitted, evaluation is not null, count, targets, averages, minimum, receivedComments));
     }
 
     [HttpPost]

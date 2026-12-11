@@ -30,7 +30,7 @@ public sealed class PeerRatingInput
 public record PeerEvaluationWorkspace(
     int ProjectId, string ProjectTitle, bool CanOpen, bool CanClose, bool IsOpen, bool HasSubmitted,
     bool HasStarted, int MemberCount, IReadOnlyList<PeerRatingTarget> Targets,
-    IReadOnlyList<PeerEvaluationAverage> Averages);
+    IReadOnlyList<PeerEvaluationAverage> Averages, int MinimumRatings, IReadOnlyList<string> ReceivedComments);
 
 public record PeerRatingTarget(int MemberId, string Name);
 
