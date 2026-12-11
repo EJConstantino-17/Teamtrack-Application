@@ -234,6 +234,37 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         return WorkspaceResult.Success;
     }
 
+    public async Task<WorkspaceResult> TransferLeadershipAsync(
+        int id, int memberId, string userId, CancellationToken ct)
+    {
+        await using var transaction = await LockProjectAsync(id, ct);
+        var leader = await FindLeaderAsync(id, userId, ct);
+        if (leader is null)
+        {
+            return WorkspaceResult.NotFound;
+        }
+
+        if (IsReadOnly(leader.Project))
+        {
+            return WorkspaceResult.ReadOnly;
+        }
+
+        var successor = await ActiveMembers(id).Include(item => item.User)
+            .SingleOrDefaultAsync(item => item.Id == memberId && !item.IsLeader, ct);
+        if (successor is null)
+        {
+            return WorkspaceResult.NotFound;
+        }
+
+        leader.IsLeader = false;
+        successor.IsLeader = true;
+        Log(leader, "LeadershipTransferred", $"Transferred project leadership to {successor.User.FullName}.",
+            DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return WorkspaceResult.Success;
+    }
+
     public async Task<WorkspaceResult> CloseAsync(int id, bool archive, string userId, CancellationToken ct)
     {
         await using var transaction = await LockProjectAsync(id, ct);
