@@ -1,8 +1,130 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "TeamTrack";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/home.css" asp-append-version="true" />
+}
+
+@* The shared layout supplies the header, footer, content width, font, and workspace.css. *@
+<div class="tt-home">
+    <a class="tt-skip" href="#tt-main">Skip to page content</a>
+    <svg class="tt-icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="tt-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></symbol>
+            <symbol id="tt-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+            <symbol id="tt-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3" /></symbol>
+            <symbol id="tt-tasks" viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 5m-4 7 1.5 1.5L7 11m-4 7 1.5 1.5L7 17M11 6h10M11 12h10M11 18h10" /></symbol>
+            <symbol id="tt-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 14h8M8 17h5" /></symbol>
+            <symbol id="tt-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M9 16v-4m5 4V7m5 9V4" /></symbol>
+            <symbol id="tt-cap" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5Zm4 2v6c4 3 8 3 12 0v-6m4-2v7" /></symbol>
+        </defs>
+    </svg>
+
+    <section class="project-panel tt-hero" id="tt-main" tabindex="-1" aria-labelledby="tt-heading">
+        <div class="tt-hero-copy">
+            <p class="tt-eyebrow"><svg class="tt-icon" aria-hidden="true"><use href="#tt-cap" /></svg> Built for student teams</p>
+            <h1 id="tt-heading">Clear tasks.<br />Visible progress.<br /><span>Better teamwork.</span></h1>
+            <p class="tt-hero-description">Keep tasks, contributions, and peer evaluation together for clearer group accountability.</p>
+            <div class="tt-actions">
+                <a class="btn btn-primary tt-action" asp-area="Identity" asp-page="/Account/Register">Create an account <svg class="tt-icon" aria-hidden="true"><use href="#tt-arrow" /></svg></a>
+                <a class="btn btn-outline-light tt-action" href="#how-it-works">See how it works</a>
+            </div>
+            <p class="tt-hero-note">From the first task to the final evaluation.</p>
+        </div>
+
+        <figure class="tt-preview" aria-labelledby="tt-preview-caption">
+            @* Static sample only. It does not invoke a controller or load a real project. *@
+            <div class="project-panel tt-demo" aria-hidden="true">
+                <div class="tt-demo-shell">
+                    <div class="tt-demo-sidebar">
+                        <div class="tt-demo-brand"><span class="workspace-mark">&#10003;</span><strong>TeamTrack</strong></div>
+                        <span class="tt-demo-overline">Projects</span>
+                        <div class="tt-demo-project"><strong>Campus Connect</strong><span>Group 04</span></div>
+                        <span class="tt-demo-new">+ New project</span>
+                        <div class="tt-demo-nav">
+                            <span class="tt-demo-current">Dashboard</span>
+                            <span>Project details</span>
+                            <span>Tasks</span>
+                            <span>Contributions</span>
+                            <span>Peer evaluation</span>
+                            <span>Activity history</span>
+                        </div>
+                        <div class="tt-demo-profile"><strong>Alex Lee</strong><span>Group leader</span></div>
+                    </div>
+                    <div class="tt-demo-main">
+                        <div class="tt-demo-heading"><h2>Dashboard</h2><p>Campus Connect &middot; Group 04 &middot; Due Dec 15</p></div>
+                        <dl class="tt-metrics">
+                            <div class="project-panel tt-metric"><dt>Overall progress</dt><dd>75%</dd><progress value="75" max="100" aria-label="Sample overall progress"></progress></div>
+                            <div class="project-panel tt-metric"><dt>Completed</dt><dd>6 <small>of 8 tasks</small></dd></div>
+                            <div class="project-panel tt-metric"><dt>Pending</dt><dd>2</dd></div>
+                            <div class="project-panel tt-metric"><dt>Overdue</dt><dd>0</dd></div>
+                        </dl>
+                        <div class="tt-demo-panels">
+                            <section class="project-panel tt-demo-panel">
+                                <h3>Upcoming deadlines</h3>
+                                <ul class="tt-demo-list">
+                                    <li><strong>Finalize presentation</strong><span>Bea, Miguel</span><span class="tt-demo-date">Dec 14</span></li>
+                                    <li><strong>Complete documentation</strong><span>Andrea</span><span class="tt-demo-date">Dec 15</span></li>
+                                </ul>
+                            </section>
+                            <section class="project-panel tt-demo-panel">
+                                <h3>Recent activity</h3>
+                                <ul class="tt-demo-list tt-demo-activity">
+                                    <li><p><strong>Nico</strong> submitted a project deliverable.</p><span>12 min ago</span></li>
+                                    <li><p><strong>Andrea</strong> created <strong>Finalize presentation.</strong></p><span>1 hour ago</span></li>
+                                </ul>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <figcaption id="tt-preview-caption">Illustrative workspace &middot; Sample data: 75% progress, 6 of 8 tasks completed, 2 pending, 0 overdue.</figcaption>
+        </figure>
+    </section>
+
+    <ul class="tt-principles" aria-label="What TeamTrack brings to your group">
+        <li><svg class="tt-icon" aria-hidden="true"><use href="#tt-team" /></svg><span>One shared workspace</span></li>
+        <li><svg class="tt-icon" aria-hidden="true"><use href="#tt-tasks" /></svg><span>Clear responsibilities</span></li>
+        <li><svg class="tt-icon" aria-hidden="true"><use href="#tt-chart" /></svg><span>Progress you can follow</span></li>
+    </ul>
+
+    <section class="tt-section" id="features" aria-labelledby="tt-features-heading">
+        <div class="tt-section-heading"><h2 id="tt-features-heading">A clearer way to work together.</h2><p>Keep the next task, the latest submission, and the bigger picture within reach.</p></div>
+        <div class="tt-feature-grid">
+            <article class="project-panel tt-feature-card">
+                <span class="tt-feature-icon"><svg class="tt-icon" aria-hidden="true"><use href="#tt-tasks" /></svg></span>
+                <h3 class="h6 fw-bold">Know who's doing what.</h3>
+                <p>Assign responsibilities, set deadlines, and follow each task through leader review.</p>
+                <ul class="tt-feature-list"><li>Task assignments</li><li>Deadlines and review status</li></ul>
+            </article>
+            <article class="project-panel tt-feature-card">
+                <span class="tt-feature-icon"><svg class="tt-icon" aria-hidden="true"><use href="#tt-file" /></svg></span>
+                <h3 class="h6 fw-bold">Keep the work together.</h3>
+                <p>Submit files or links and keep your contribution records organized for the project leader to review.</p>
+                <ul class="tt-feature-list"><li>Files and links</li><li>Task-linked submissions</li></ul>
+            </article>
+            <article class="project-panel tt-feature-card">
+                <span class="tt-feature-icon"><svg class="tt-icon" aria-hidden="true"><use href="#tt-chart" /></svg></span>
+                <h3 class="h6 fw-bold">See progress. Reflect together.</h3>
+                <p>Follow project progress and activity, then take part in peer evaluation when your leader opens it.</p>
+                <ul class="tt-feature-list"><li>Dashboard and activity history</li><li>Peer evaluation</li></ul>
+            </article>
+        </div>
+        <p class="tt-evaluation-note">Peer evaluation results show criterion averages after closure, when enough teammate ratings have been received.</p>
+    </section>
+
+    <section class="project-panel tt-workflow" id="how-it-works" aria-labelledby="tt-workflow-heading">
+        <div class="tt-section-heading"><h2 id="tt-workflow-heading">From first task to final submission.</h2><p>A simple workflow for your group project.</p></div>
+        <ol class="tt-steps">
+            <li><span class="tt-step-number" aria-hidden="true">01</span><div><h3 class="h6 fw-bold">Bring your team together.</h3><p>Create a project and invite your teammates into a shared workspace.</p></div></li>
+            <li><span class="tt-step-number" aria-hidden="true">02</span><div><h3 class="h6 fw-bold">Give the work direction.</h3><p>Assign tasks, agree on deadlines, and keep progress up to date.</p></div></li>
+            <li><span class="tt-step-number" aria-hidden="true">03</span><div><h3 class="h6 fw-bold">Submit, review, and reflect.</h3><p>Share outputs, let the leader review task completion, and take part in peer evaluation.</p></div></li>
+        </ol>
+    </section>
+
+    <section class="project-panel tt-final" aria-labelledby="tt-final-heading">
+        <div><h2 id="tt-final-heading">Ready for your next group project?</h2><p>Bring the team together. Keep the work in view.</p></div>
+        <div class="tt-final-actions"><a class="btn btn-primary tt-action" asp-area="Identity" asp-page="/Account/Register">Create an account <svg class="tt-icon" aria-hidden="true"><use href="#tt-arrow" /></svg></a><a class="tt-login-link" asp-area="Identity" asp-page="/Account/Login">Already have an account? Log in</a></div>
+    </section>
 </div>
