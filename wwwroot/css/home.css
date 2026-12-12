@@ -1,0 +1,197 @@
+/*
+ * TeamTrack homepage composition.
+ * _Layout.cshtml + workspace.css own the header, footer, font, page width,
+ * colors, .workspace-mark, .project-panel, and .btn-primary.
+ * Keep this stylesheet in Home/Index's Styles section only.
+ * Layout revision: full-width-hero.
+ */
+
+.tt-home {
+    display: grid;
+    gap: 2rem;
+    min-width: 0;
+    color: var(--workspace-ink);
+}
+
+/* Let the navy section meet the header on the Home page only.
+ * The shared container width, side gutters, and bottom spacing stay in place.
+ */
+main.workspace-content:has(> .tt-home) { padding-block-start: 0; }
+
+.tt-home [id] { scroll-margin-top: 1.5rem; }
+.tt-home a:focus-visible { outline: 3px solid var(--workspace-blue); outline-offset: 4px; }
+.tt-home .tt-hero a:focus-visible { outline-color: #c6d0ff; }
+.tt-icon-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+.tt-icon { display: inline-block; flex: 0 0 auto; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tt-skip { position: fixed; z-index: 1100; top: 1rem; left: 1rem; padding: .6rem 1rem; border-radius: .4rem; background: #fff; color: var(--workspace-ink); transform: translateY(-220%); }
+.tt-skip:focus { transform: translateY(0); }
+.tt-action { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+.tt-action .tt-icon { width: 1rem; height: 1rem; }
+
+/* A rectangular navy section. Only its background extends beyond the shared
+ * content width. The shadow paints outside the container without adding width;
+ * the clip keeps that paint within the section's top and bottom edges.
+ */
+.tt-hero {
+    --tt-hero-bg: #151a2c;
+    display: grid;
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    align-items: center;
+    gap: 1.75rem;
+    padding-block: clamp(2rem, 4vw, 3rem);
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--tt-hero-bg);
+    color: #fff;
+    box-shadow: 0 0 0 100vmax var(--tt-hero-bg);
+    clip-path: inset(0 -100vmax);
+}
+
+.tt-hero-copy { min-width: 0; }
+.tt-eyebrow { display: flex; align-items: center; gap: .5rem; margin: 0 0 .8rem; color: #c6d0ff; font-size: .7rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.tt-eyebrow .tt-icon { width: 1rem; height: 1rem; }
+.tt-hero h1 { margin: 0; color: #fff; font-size: clamp(2rem, 3.05vw, 2.75rem); font-weight: 760; line-height: 1.12; letter-spacing: -.045em; }
+.tt-hero h1 > span { color: #a0afff; }
+.tt-hero-description { max-width: 44ch; margin: 1rem 0 0; color: #d7deef; font-size: .95rem; line-height: 1.65; }
+.tt-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.2rem; }
+.tt-hero-note { margin: .85rem 0 0; color: #bcc6dc; font-size: .75rem; line-height: 1.5; }
+
+/* Static, clearly labeled miniature of the real Dashboard layout.
+ * .project-panel keeps its shared border, background, and corner treatment.
+ * Only the miniature's layout and text scale are adjusted here.
+ */
+.tt-preview { min-width: 0; margin: 0; }
+.tt-demo { padding: 0; color: var(--workspace-ink); overflow: hidden; pointer-events: none; }
+.tt-demo-shell { display: grid; grid-template-columns: 6.65rem minmax(0, 1fr); min-height: 20rem; }
+.tt-demo-sidebar { display: flex; flex-direction: column; gap: .65rem; min-width: 0; padding: .85rem .55rem; border-right: 1px solid var(--workspace-border); background: #fff; }
+.tt-demo-brand { display: flex; align-items: center; gap: .35rem; font-size: .7rem; white-space: nowrap; }
+.tt-demo-brand .workspace-mark { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; border-radius: .35rem; font-size: .8rem; }
+.tt-demo-overline { margin-top: .15rem; color: #54627b; font-size: .55rem; font-weight: 700; text-transform: uppercase; }
+.tt-demo-project { display: flex; flex-direction: column; gap: .15rem; padding: .45rem; border: 1px solid var(--workspace-border); border-radius: .45rem; font-size: .6rem; }
+.tt-demo-project > span { color: #54627b; font-size: .55rem; }
+.tt-demo-new { padding: .25rem .4rem; font-size: .6rem; font-weight: 650; }
+.tt-demo-nav { display: grid; gap: .2rem; font-size: .6rem; }
+.tt-demo-nav > span { padding: .4rem .45rem; border-radius: .4rem; }
+.tt-demo-nav .tt-demo-current { color: var(--workspace-link); background: #e8edff; font-weight: 650; }
+.tt-demo-profile { display: flex; flex-direction: column; gap: .15rem; margin-top: auto; padding: .6rem .4rem 0; border-top: 1px solid var(--workspace-border); font-size: .6rem; }
+.tt-demo-profile > span { color: #54627b; font-size: .55rem; }
+.tt-demo-main { min-width: 0; padding: .85rem; background: var(--workspace-canvas); }
+.tt-demo .tt-demo-heading h2 { margin: 0; font-size: 1rem; line-height: 1.3; font-weight: 750; }
+.tt-demo-heading > p { margin: .2rem 0 .8rem; color: #54627b; font-size: .55rem; line-height: 1.5; }
+.tt-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; margin: 0 0 .65rem; }
+.tt-metric { min-width: 0; padding: .5rem; }
+.tt-metric dt { min-height: 2.6em; color: #54627b; font-size: .55rem; line-height: 1.3; font-weight: 700; }
+.tt-metric dd { margin: .25rem 0 0; font-size: 1.15rem; line-height: 1.25; font-weight: 750; }
+.tt-metric dd small { display: block; margin-top: .1rem; color: #54627b; font-size: .5rem; font-weight: 550; }
+.tt-metric progress { display: block; width: 100%; height: .28rem; margin-top: .45rem; border: 0; border-radius: 1rem; overflow: hidden; background: var(--workspace-border); accent-color: var(--workspace-blue); }
+.tt-metric progress::-webkit-progress-bar { background: var(--workspace-border); }
+.tt-metric progress::-webkit-progress-value { background: var(--workspace-blue); }
+.tt-metric progress::-moz-progress-bar { background: var(--workspace-blue); }
+.tt-demo-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; align-items: start; }
+.tt-demo-panel { min-width: 0; padding: .6rem; }
+.tt-demo-panel h3 { margin: 0; padding-bottom: .4rem; border-bottom: 1px solid var(--workspace-border); font-size: .62rem; font-weight: 750; line-height: 1.35; }
+.tt-demo-list { display: grid; gap: .55rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.tt-demo-list li { min-width: 0; font-size: .57rem; line-height: 1.5; }
+.tt-demo-list li + li { padding-top: .5rem; border-top: 1px solid var(--workspace-border); }
+.tt-demo-list li > strong, .tt-demo-list li > span { display: block; }
+.tt-demo-list li > span { color: #54627b; }
+.tt-demo-list li > .tt-demo-date { display: inline-block; margin-top: .3rem; padding: .1rem .3rem; border-radius: .3rem; background: #e8edff; color: var(--workspace-link); font-weight: 650; }
+.tt-demo-activity p { margin: 0 0 .2rem; }
+.tt-preview figcaption { margin-top: .6rem; color: #bcc6dc; font-size: .7rem; line-height: 1.55; }
+
+/* Benefits use the shared type and color system without another card shell. */
+.tt-principles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: -.25rem 0 0; padding: 0; list-style: none; }
+.tt-principles li { display: flex; align-items: center; justify-content: center; gap: .6rem; color: #54627b; font-size: .8rem; }
+.tt-principles .tt-icon { color: var(--workspace-blue); }
+.tt-section-heading { margin-bottom: 1rem; }
+.tt-section-heading h2 { margin: 0 0 .4rem; color: var(--workspace-ink); font-size: clamp(1.25rem, 2vw, 1.6rem); font-weight: 750; line-height: 1.3; }
+.tt-section-heading > p { margin: 0; color: #54627b; font-size: .9rem; line-height: 1.6; }
+.tt-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; }
+.tt-feature-card { display: flex; flex-direction: column; align-items: flex-start; }
+.tt-feature-icon { display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-bottom: .85rem; border-radius: .45rem; background: #e8edff; color: var(--workspace-blue); }
+.tt-feature-card h3 { margin-bottom: .65rem; line-height: 1.4; }
+.tt-feature-card > p { margin: 0 0 1rem; color: #54627b; font-size: .875rem; line-height: 1.65; }
+.tt-feature-list { display: grid; gap: .3rem; margin: auto 0 0; padding-left: 1rem; color: #54627b; font-size: .8rem; }
+.tt-feature-list li::marker { color: var(--workspace-blue); }
+.tt-evaluation-note { margin: .75rem 0 0; color: #54627b; font-size: .75rem; line-height: 1.6; }
+
+/* Shared .project-panel owns the workflow and final call-to-action surfaces. */
+.tt-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin: 1.4rem 0 0; padding: 0; list-style: none; }
+.tt-steps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem; }
+.tt-step-number { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: .45rem; background: #e8edff; color: var(--workspace-link); font-size: .75rem; font-weight: 700; }
+.tt-steps h3 { margin: .1rem 0 .45rem; font-size: .9rem; line-height: 1.4; }
+.tt-steps p { margin: 0; color: #54627b; font-size: .8rem; line-height: 1.65; }
+.tt-final { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.tt-final h2 { margin-bottom: .4rem; }
+.tt-final p { margin: 0; color: #54627b; font-size: .875rem; }
+.tt-final-actions { display: grid; justify-items: center; gap: .6rem; flex: 0 0 auto; }
+.tt-login-link { color: var(--workspace-link); font-size: .75rem; text-underline-offset: .15em; }
+
+@media (max-width: 1199px) and (min-width: 992px) {
+    .tt-hero { gap: 1.25rem; }
+    .tt-demo-shell { grid-template-columns: 5.85rem minmax(0, 1fr); }
+    .tt-demo-main { padding: .65rem; }
+    .tt-demo-sidebar { padding-inline: .4rem; }
+    .tt-demo-brand { gap: .25rem; font-size: .62rem; }
+    .tt-metric { padding: .4rem; }
+    .tt-demo-panel { padding: .45rem; }
+}
+
+@media (max-width: 991px) {
+    .tt-hero { grid-template-columns: 1fr; gap: 1.75rem; }
+    .tt-hero-copy { max-width: 34rem; }
+    .tt-hero h1 { font-size: clamp(2rem, 5vw, 2.75rem); }
+    .tt-preview { width: min(100%, 39rem); justify-self: center; }
+    .tt-demo-shell { min-height: 0; }
+    .tt-feature-grid { gap: .75rem; }
+    .tt-steps { grid-template-columns: 1fr; gap: 1.1rem; }
+}
+
+@media (max-width: 767px) {
+    .tt-home { gap: 1.5rem; }
+    .tt-hero { padding-block: 2rem; }
+    .tt-hero h1 { font-size: clamp(2rem, 6vw, 2.6rem); }
+    .tt-hero-description { font-size: 1rem; }
+    .tt-hero-note, .tt-preview figcaption { font-size: .8rem; }
+    .tt-principles { gap: .5rem; }
+    .tt-principles li { flex-direction: column; gap: .4rem; text-align: center; font-size: .75rem; }
+    .tt-feature-grid { grid-template-columns: 1fr; }
+    .tt-feature-card > p { font-size: .95rem; }
+    .tt-feature-list { font-size: .85rem; }
+    .tt-evaluation-note { font-size: .8rem; }
+    .tt-final { align-items: flex-start; flex-direction: column; }
+    .tt-final-actions { justify-items: start; }
+}
+
+@media (max-width: 575px) {
+    .tt-demo-shell { grid-template-columns: 1fr; }
+    .tt-demo-sidebar { display: none; }
+    .tt-demo-main { padding: .85rem; }
+    .tt-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    .tt-metric { padding: .65rem; }
+    .tt-metric dt { min-height: 0; font-size: .7rem; }
+    .tt-metric dd small { display: inline; font-size: .65rem; }
+    .tt-demo-heading > p { font-size: .7rem; }
+    .tt-demo-panel { padding: .65rem; }
+    .tt-demo-panel h3 { font-size: .7rem; }
+    .tt-demo-list li { font-size: .67rem; }
+}
+
+@media (max-width: 359px) {
+    .tt-hero { padding-block: 1.5rem; }
+    .tt-hero h1 { font-size: 1.9rem; }
+    .tt-demo-panels { grid-template-columns: 1fr; }
+    .tt-actions { align-items: stretch; flex-direction: column; }
+}
+
+@media print {
+    .tt-home { gap: 1.25rem; }
+    .tt-hero { display: block; background: #fff; color: var(--workspace-ink); box-shadow: none; clip-path: none; }
+    .tt-hero h1 { color: var(--workspace-ink); font-size: 2rem; }
+    .tt-hero h1 > span, .tt-eyebrow { color: var(--workspace-link); }
+    .tt-hero-description, .tt-hero-note, .tt-preview figcaption { color: #54627b; }
+    .tt-preview { margin-top: 1.25rem; }
+    .tt-skip, .tt-actions, .tt-final { display: none; }
+    .tt-feature-card, .tt-steps li { break-inside: avoid; }
+}
