@@ -26,12 +26,24 @@
         </aside>
         <main class="auth-main">
             <section class="auth-card @(ViewData["AuthPage"] as string == "Register" ? "auth-card-register" : null)" aria-labelledby="auth-heading">
-                <nav class="auth-tabs" aria-label="Account options">
-                    <a asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@ViewData["ReturnUrl"]"
-                       aria-current="@((string?)ViewData["AuthPage"] == "Login" ? "page" : null)">Log in</a>
-                    <a asp-area="Identity" asp-page="/Account/Register" asp-route-returnUrl="@ViewData["ReturnUrl"]"
-                       aria-current="@((string?)ViewData["AuthPage"] == "Register" ? "page" : null)">Register</a>
-                </nav>
+                @if ((string?)ViewData["AuthPage"] != "ResetPassword")
+                {
+                    <nav class="auth-tabs" aria-label="Account options">
+                        <a asp-area="Identity"
+                        asp-page="/Account/Login"
+                        asp-route-returnUrl="@ViewData["ReturnUrl"]"
+                        aria-current="@((string?)ViewData["AuthPage"] == "Login" ? "page" : null)">
+                            Log in
+                        </a>
+
+                        <a asp-area="Identity"
+                        asp-page="/Account/Register"
+                        asp-route-returnUrl="@ViewData["ReturnUrl"]"
+                        aria-current="@((string?)ViewData["AuthPage"] == "Register" ? "page" : null)">
+                            Register
+                        </a>
+                    </nav>
+                }
                 @if (TempData["RegistrationMessage"] is string registrationMessage)
                 {
                     <p class="alert alert-success" role="status">@registrationMessage</p>
