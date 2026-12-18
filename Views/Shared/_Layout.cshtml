@@ -30,11 +30,15 @@
                     <div class="collapse navbar-collapse" id="workspace-navigation">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
-                            <form method="get" asp-area="" asp-controller="Projects" asp-action="Index" class="me-auto">
-                                <button type="submit" class="btn btn-primary btn-sm px-3 py-2"
-                                        aria-current="@(ViewContext.RouteData.Values["controller"] as string == "Projects"
-                                            && ViewContext.RouteData.Values["action"] as string == "Index" ? "page" : null)">My Tracks</button>
-                            </form>
+                            var inProjects = ViewContext.RouteData.Values["controller"] as string
+                                is "Groups" or "Projects" or "Dashboard" or "Tasks" or "Contributions" or "PeerEvaluations" or "ActivityHistory";
+                            <ul class="navbar-nav me-auto">
+                                <li class="nav-item">
+                                    <a asp-area="" asp-controller="Projects" asp-action="Index" class="nav-link @(inProjects ? "workspace-nav-current" : null)"
+                                       aria-current="@(ViewContext.RouteData.Values["controller"] as string == "Projects"
+                                           && ViewContext.RouteData.Values["action"] as string == "Index" ? "page" : null)">My Tracks</a>
+                                </li>
+                            </ul>
                         }
                         <partial name="_LoginPartial" />
                     </div>

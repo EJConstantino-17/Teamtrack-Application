@@ -50,7 +50,7 @@
     font-size: .9rem;
 }
 
-.workspace-header .nav-link:is(:hover, :focus-visible) {
+.workspace-header .nav-link:is(:hover, :focus-visible, .workspace-nav-current) {
     background: #e8edff;
     color: var(--workspace-link);
 }
