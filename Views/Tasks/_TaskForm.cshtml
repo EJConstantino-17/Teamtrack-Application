@@ -36,7 +36,7 @@
         <span asp-validation-for="AssigneeIds" class="text-danger"></span>
     </fieldset>
     <div class="workspace-task-field">
-        <label asp-for="Deadline" class="form-label" title="Philippine time (UTC+08:00)">Deadline</label>
+        <label asp-for="Deadline" class="form-label" title="Philippine time (UTC+08:00)">Deadline (Philippine time)</label>
         <input asp-for="Deadline" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
         <span asp-validation-for="Deadline" class="text-danger"></span>
     </div>
@@ -45,14 +45,11 @@
         <textarea asp-for="Description" class="form-control" rows="2" placeholder="What exactly should be delivered?"></textarea>
         <span asp-validation-for="Description" class="text-danger"></span>
     </div>
-    @if (!isCreate)
-    {
-        <div class="workspace-task-field">
-            <label asp-for="Priority" class="form-label"></label>
-            <input asp-for="Priority" class="form-control" />
-            <span asp-validation-for="Priority" class="text-danger"></span>
-        </div>
-    }
+    <div class="workspace-task-field">
+        <label asp-for="Priority" class="form-label">Priority <span class="text-body-secondary">(optional)</span></label>
+        <input asp-for="Priority" class="form-control" maxlength="30" placeholder="For example, High" />
+        <span asp-validation-for="Priority" class="text-danger"></span>
+    </div>
     <button type="submit" class="btn btn-primary @(isCreate ? "w-100" : null)">@(isCreate ? "Assign task" : "Save task")</button>
     @if (!isCreate)
     {

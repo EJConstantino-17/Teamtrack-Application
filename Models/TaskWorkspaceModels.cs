@@ -24,6 +24,8 @@ public record TaskListItem(
     int Id, string Title, string? Description, string? Priority, DateTimeOffset Deadline,
     ProjectTaskStatus Status, IReadOnlyList<string> Assignees, bool AssignedToMe)
 {
+    public IReadOnlyList<TaskDeliverableItem> Deliverables { get; init; } = [];
+
     public string StatusLabel => Status switch
     {
         ProjectTaskStatus.NotStarted => "Not started",
@@ -35,4 +37,15 @@ public record TaskListItem(
 
 public record TaskWorkspace(
     int ProjectId, string ProjectTitle, bool IsLeader, bool IsReadOnly,
-    DateTimeOffset Now, IReadOnlyList<TaskListItem> Tasks);
+    DateTimeOffset Now, IReadOnlyList<TaskListItem> Tasks)
+{
+    public int? ExpandedTaskId { get; init; }
+    public SubmitDeliverableInput? DeliverableInput { get; init; }
+}
+
+public record TaskDeliverableItem(
+    int Id, string SubmittedByName, bool IsMine, string? FileName, string? LinkUrl,
+    string? Notes, DateTimeOffset SubmittedAt, DateTimeOffset? Deadline)
+{
+    public bool? IsLate => Deadline is DateTimeOffset deadline ? SubmittedAt > deadline : null;
+}
