@@ -47,4 +47,15 @@ public record ProjectWorkspace(
 
 public record ProjectMemberListItem(int Id, string Name, bool IsLeader);
 
-public record ProjectInvitationPreview(string ProjectTitle, string GroupName, bool IsAvailable);
+public record ProjectInvitationPreview(
+    string ProjectTitle,
+    string GroupName,
+    string Description,
+    DateOnly StartDate,
+    DateOnly TargetEndDate,
+    string InvitedByName,
+    DateTimeOffset? ExpiresAt,
+    bool CanAccept,
+    bool CanReject,
+    string? UnavailableReason,
+    bool ExpiresAtProjectDeadline = false);
