@@ -1,5 +1,7 @@
+using System.Net.Mail;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
 using TeamTrack.Models;
 using TeamTrack.Services;
@@ -11,7 +13,9 @@ namespace TeamTrack.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class GroupsController(
     GroupWorkspaceService groups,
-    UserManager<ApplicationUser> users) : Controller
+    UserManager<ApplicationUser> users,
+    IEmailSender emailSender,
+    ILogger<GroupsController> logger) : Controller
 {
     [HttpGet]
     public IActionResult Index() => RedirectToAction("Index", "Projects");
@@ -55,6 +59,65 @@ public sealed class GroupsController(
         }
 
         return await DetailsViewAsync(id, userId, ct);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Invite(int id, string? recipient, CancellationToken ct)
+    {
+        var userId = users.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(userId)) return Challenge();
+        recipient = recipient?.Trim();
+        if (!ModelState.IsValid || string.IsNullOrEmpty(recipient) || recipient.Length > 256)
+        {
+            ModelState.AddModelError(nameof(recipient), "Enter a registered email or username of up to 256 characters.");
+            return await DetailsViewAsync(id, userId, ct);
+        }
+
+        var (result, email) = await groups.InviteAsync(id, userId, users.NormalizeName(recipient)!, ct);
+        if (result.Status == GroupStatus.NotFound) return NotFound();
+        if (result.Status == GroupStatus.Forbidden) return Forbid();
+        if (!result.Succeeded)
+        {
+            ModelState.AddModelError(nameof(recipient), result.Message ?? FailureMessage(result.Status));
+            return await DetailsViewAsync(id, userId, ct);
+        }
+
+        var notice = "Invitation created. Your teammate can respond in My Tracks.";
+        try
+        {
+            await emailSender.SendEmailAsync(email!, "TeamTrack group invitation",
+                "<p>You have a new group invitation. Sign in to TeamTrack and open My Tracks to accept or decline it within seven days.</p>");
+        }
+        catch (Exception ex) when (ex is SmtpException or IOException or UnauthorizedAccessException
+            or InvalidOperationException or FormatException)
+        {
+            logger.LogError("Group invitation email delivery failed ({ErrorType}).", ex.GetType().Name);
+            notice += " The email notification could not be sent.";
+        }
+        TempData["GroupNotice"] = notice;
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Respond(int id, [FromForm] bool? accept, CancellationToken ct)
+    {
+        var userId = users.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(userId)) return Challenge();
+        if (!ModelState.IsValid || !accept.HasValue) return BadRequest();
+        var result = await groups.RespondAsync(id, userId, accept.Value, ct);
+        if (result.Succeeded && accept.Value)
+        {
+            TempData["GroupNotice"] = "You joined the group. Existing project memberships have not changed.";
+            return RedirectToAction(nameof(Details), new { id = result.GroupId });
+        }
+        TempData["InvitationNoticeKind"] = result.Succeeded ? "success" : "warning";
+        TempData["InvitationNotice"] = result.Status switch
+        {
+            GroupStatus.Success => "Group invitation declined.",
+            GroupStatus.NotFound => "This invitation is no longer available to your account.",
+            _ => result.Message ?? FailureMessage(result.Status)
+        };
+        return RedirectToAction("Index", "Projects");
     }
 
     [HttpPost]

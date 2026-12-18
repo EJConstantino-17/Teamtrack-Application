@@ -57,7 +57,7 @@ public class ContributionsController(
         var assignmentsByMember = assignments.ToLookup(item => item.ProjectMemberId, item => item.Item);
         var submissionsByMember = submissions.ToLookup(item => item.SubmittedByMemberId, item => item.Item);
         return View(new ContributionWorkspace(projectId, actor.Project.Title,
-            ProjectWorkspaceService.IsReadOnly(actor.Project),
+            await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct),
             members.Select(member => new MemberContribution(member.FullName, member.IsRemoved,
                 assignmentsByMember[member.Id].ToArray(), submissionsByMember[member.Id].ToArray())).ToArray()));
     }

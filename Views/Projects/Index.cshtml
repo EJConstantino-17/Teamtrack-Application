@@ -4,12 +4,9 @@
     var invitationNotice = TempData["InvitationNotice"] as string;
     var invitationNoticeKind = TempData["InvitationNoticeKind"] as string;
     invitationNoticeKind = invitationNoticeKind is "success" or "warning" or "info" ? invitationNoticeKind : "info";
-    var invitationCodeInvalid = ViewData.ModelState.TryGetValue(nameof(Model.InvitationCode), out var codeState)
-        && codeState.Errors.Count > 0;
 }
 
 @section Styles {
-    <link rel="stylesheet" href="~/css/invitations.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/my-tracks.css" asp-append-version="true" />
 }
@@ -32,22 +29,16 @@
     <p class="alert alert-@invitationNoticeKind" role="status">@invitationNotice</p>
 }
 
-<section class="project-panel invitation-code-panel" aria-labelledby="invitation-code-heading">
-    <h2 id="invitation-code-heading">Have an invitation code?</h2>
-    <p id="invitation-code-help" class="text-body-secondary">Paste the code or full invitation link from your project leader to review the project before joining.</p>
-    <form asp-controller="Projects" asp-action="ReviewInvitationCode" method="post">
-        <label asp-for="InvitationCode" class="form-label">Invitation code or link</label>
-        <div class="invitation-code-controls">
-            <input asp-for="InvitationCode" class="form-control" maxlength="2048" required
-                   autocomplete="off" autocapitalize="none" spellcheck="false"
-                   placeholder="Paste a code or invitation link"
-                   aria-describedby="invitation-code-help invitation-code-error"
-                   aria-invalid="@(invitationCodeInvalid ? "true" : "false")" />
-            <button type="submit" class="btn btn-primary">Review invitation</button>
-        </div>
-        <span asp-validation-for="InvitationCode" id="invitation-code-error" class="invitation-validation text-danger" role="alert"></span>
-    </form>
-</section>
+@if (Model.GroupInvitations.Count > 0)
+{
+    <section class="project-panel mb-3" aria-labelledby="group-invitations-heading">
+        <h2 id="group-invitations-heading">Group invitations (@Model.GroupInvitations.Count)</h2>
+        @foreach (var invitation in Model.GroupInvitations)
+        {
+            <partial name="_GroupInvitation" model="invitation" />
+        }
+    </section>
+}
 
 <section class="tracks-section" aria-labelledby="tracks-heading">
     <div class="tracks-section-heading">
@@ -58,7 +49,7 @@
     {
         <div class="project-panel project-empty">
             <h3>No groups yet</h3>
-            <p class="text-body-secondary">Create your first group or use an invitation code above.</p>
+            <p class="text-body-secondary">Create your first group or accept an invitation here in My Tracks.</p>
             <a asp-controller="Groups" asp-action="Create" class="btn btn-primary">Create group</a>
         </div>
     }

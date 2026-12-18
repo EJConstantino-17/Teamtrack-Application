@@ -24,7 +24,7 @@ public sealed class ContributionService(
             return SubmissionResult.NotFound;
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return SubmissionResult.ReadOnly;
         }

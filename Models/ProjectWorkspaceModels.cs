@@ -19,9 +19,16 @@ public sealed class CreateProjectInput : IValidatableObject
     [Required, Display(Name = "Target end date")]
     public DateOnly? TargetEndDate { get; set; }
 
+    public static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date);
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (StartDate is not null && TargetEndDate < StartDate)
+        var today = Today;
+        if (StartDate < today)
+            yield return new ValidationResult("Choose today or a future start date.", [nameof(StartDate)]);
+        if (TargetEndDate < today)
+            yield return new ValidationResult("Choose today or a future target end date.", [nameof(TargetEndDate)]);
+        else if (StartDate is not null && TargetEndDate < StartDate)
         {
             yield return new ValidationResult("The target end date must be on or after the start date.",
                 [nameof(TargetEndDate)]);
@@ -38,7 +45,11 @@ public record ProjectWorkspace(
     public bool IsReadOnly => Project.CompletedAt.HasValue || Project.ArchivedAt.HasValue;
     public bool CanViewGroup { get; init; }
     public bool CanCreateInGroup { get; init; }
-    public bool CanInviteToGroup { get; init; }
+    public bool CanAddGroupMembers { get; init; }
+    public bool EvaluationOpen { get; init; }
+    public bool EvaluationClosed { get; init; }
+    public bool CanComplete => IsLeader && !IsReadOnly && !EvaluationOpen && (EvaluationClosed || Members.Count == 1);
+    public IReadOnlyList<GroupMemberDisplay> AvailableMembers { get; init; } = [];
 }
 
 public record ProjectMemberListItem(int Id, string Name, bool IsLeader);

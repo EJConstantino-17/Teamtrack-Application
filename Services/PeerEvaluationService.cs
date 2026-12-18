@@ -50,6 +50,12 @@ public sealed class PeerEvaluationService(ApplicationDbContext db, ProjectWorksp
                 return EvaluationResult.Unavailable;
             }
 
+            if (await ActiveMembers(projectId).AnyAsync(member => !db.PeerEvaluationSubmissions
+                .Any(submission => submission.ProjectId == projectId && submission.RaterMemberId == member.Id), ct))
+            {
+                return EvaluationResult.Incomplete;
+            }
+
             evaluation.ClosedAt = now;
             workspaces.Log(actor, "PeerEvaluationClosed", "Closed peer evaluation.", now);
         }
@@ -69,12 +75,6 @@ public sealed class PeerEvaluationService(ApplicationDbContext db, ProjectWorksp
             return EvaluationResult.NotFound;
         }
 
-        if (await db.PeerEvaluationSubmissions.AnyAsync(item =>
-            item.ProjectId == projectId && item.RaterMemberId == actor.Id, ct))
-        {
-            return EvaluationResult.AlreadySubmitted;
-        }
-
         var evaluation = await db.PeerEvaluations.FindAsync([projectId], ct);
         if (evaluation is null || evaluation.ClosedAt.HasValue || ProjectWorkspaceService.IsReadOnly(actor.Project))
         {
@@ -89,24 +89,29 @@ public sealed class PeerEvaluationService(ApplicationDbContext db, ProjectWorksp
             return EvaluationResult.InvalidTeam;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        var submission = new PeerEvaluationSubmission
+        var submission = await db.PeerEvaluationSubmissions.SingleOrDefaultAsync(item =>
+            item.ProjectId == projectId && item.RaterMemberId == actor.Id, ct);
+        if (submission is null)
         {
-            ProjectId = projectId, RaterMemberId = actor.Id, SubmittedAt = now
-        };
-        db.PeerEvaluationSubmissions.Add(submission);
-        db.PeerRatings.AddRange(ratings.Select(item => new PeerRating
-        {
-            ProjectId = projectId, RaterMemberId = actor.Id, RatedMemberId = item.MemberId,
-            QualityOfWork = (byte)item.QualityOfWork, Reliability = (byte)item.Reliability,
-            Teamwork = (byte)item.Teamwork, Participation = (byte)item.Participation,
-            Comment = item.Comment?.Trim()
-        }));
+            submission = new PeerEvaluationSubmission { ProjectId = projectId, RaterMemberId = actor.Id };
+            db.PeerEvaluationSubmissions.Add(submission);
+        }
+        submission.SubmittedAt = DateTimeOffset.UtcNow;
 
-        var submittedCount = await db.PeerEvaluationSubmissions.CountAsync(item => item.ProjectId == projectId, ct);
-        if (submittedCount == teammateIds.Count)
+        var saved = await db.PeerRatings.Where(item => item.ProjectId == projectId && item.RaterMemberId == actor.Id)
+            .ToDictionaryAsync(item => item.RatedMemberId, ct);
+        foreach (var input in ratings)
         {
-            evaluation.ClosedAt = now;
+            if (!saved.TryGetValue(input.MemberId, out var rating))
+            {
+                rating = new PeerRating { ProjectId = projectId, RaterMemberId = actor.Id, RatedMemberId = input.MemberId };
+                db.PeerRatings.Add(rating);
+            }
+            rating.QualityOfWork = (byte)input.QualityOfWork;
+            rating.Reliability = (byte)input.Reliability;
+            rating.Teamwork = (byte)input.Teamwork;
+            rating.Participation = (byte)input.Participation;
+            rating.Comment = input.Comment?.Trim();
         }
 
         // Submissions deliberately do not create activity rows that would identify the rater.
@@ -131,6 +136,6 @@ public enum EvaluationResult
     NotFound,
     Unavailable,
     NotEnoughMembers,
-    AlreadySubmitted,
+    Incomplete,
     InvalidTeam
 }
