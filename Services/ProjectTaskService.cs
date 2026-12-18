@@ -36,6 +36,11 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
         var now = DateTimeOffset.UtcNow;
         var deadline = new DateTimeOffset(DateTime.SpecifyKind(input.Deadline!.Value, DateTimeKind.Unspecified),
             DeadlineOffset);
+        if (taskId is null && deadline <= now)
+        {
+            return (TaskResult.PastDeadline, []);
+        }
+
         var title = input.Title.Trim();
         ProjectTask task;
         List<TaskAssignment> assignments = [];
@@ -227,5 +232,6 @@ public enum TaskResult
     ReadOnly,
     InvalidStatus,
     InvalidAssignees,
-    InvalidRevisionNotes
+    InvalidRevisionNotes,
+    PastDeadline
 }

@@ -1,8 +1,11 @@
 @model EditTaskInput
+@using TeamTrack.Services
 @{
     var projectId = ViewData["ProjectId"];
     var taskId = ViewData["TaskId"];
     var isCreate = taskId is null;
+    var minimum = isCreate ? DateTimeOffset.UtcNow.ToOffset(ProjectTaskService.DeadlineOffset)
+        .AddMinutes(1).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) : null;
     var assignees = (Microsoft.AspNetCore.Mvc.Rendering.MultiSelectList)ViewData["Assignees"]!;
     var selectedNames = assignees.Where(item => Model.AssigneeIds.Contains(int.Parse(item.Value!)))
         .Select(item => item.Text).ToArray();
@@ -37,7 +40,9 @@
     </fieldset>
     <div class="workspace-task-field">
         <label asp-for="Deadline" class="form-label" title="Philippine time (UTC+08:00)">Deadline (Philippine time)</label>
-        <input asp-for="Deadline" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+        <input asp-for="Deadline" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+               min="@minimum" data-offset-minutes="@((int)ProjectTaskService.DeadlineOffset.TotalMinutes)"
+               data-msg-min="Choose a future date and time in Philippine time." />
         <span asp-validation-for="Deadline" class="text-danger"></span>
     </div>
     <div class="workspace-task-field">

@@ -103,9 +103,17 @@ public class TasksController(
         }
 
         var (result, emails) = await tasks.SaveAsync(projectId, id, UserId, input, ct);
-        if (result == TaskResult.InvalidAssignees)
+        if (result == TaskResult.PastDeadline)
+        {
+            ModelState.AddModelError(nameof(input.Deadline), "Choose a future date and time in Philippine time.");
+        }
+        else if (result == TaskResult.InvalidAssignees)
         {
             ModelState.AddModelError(nameof(input.AssigneeIds), "Select active members of this project.");
+        }
+
+        if (!ModelState.IsValid)
+        {
             await LoadFormAsync(actor, id, ct);
             return View(input);
         }

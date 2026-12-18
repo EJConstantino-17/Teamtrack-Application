@@ -1292,6 +1292,37 @@ public sealed class TaskDeliverableIntegrationTests
     private AsyncServiceScope NewScope() =>
         (provider ?? throw new InvalidOperationException("Test services are unavailable.")).CreateAsyncScope();
 
+    [TestCase(false, -1, TaskResult.PastDeadline)]
+    [TestCase(false, 0, TaskResult.PastDeadline)]
+    [TestCase(false, 15, TaskResult.Success)]
+    [TestCase(true, -1, TaskResult.Success)]
+    public async Task SaveTask_RequiresFuturePhilippineDeadlineOnlyOnCreation(
+        bool edit, int minutes, TaskResult expected)
+    {
+        // Arrange
+        var deadline = DateTimeOffset.UtcNow.ToOffset(ProjectTaskService.DeadlineOffset).AddMinutes(minutes);
+        var seed = await SeedAsync(deadline: deadline);
+        var input = new EditTaskInput
+        {
+            Title = "Review evidence", Deadline = deadline.DateTime, AssigneeIds = [seed.MemberId]
+        };
+
+        // Act
+        var (result, emails) = await WithDbAsync(db => new ProjectTaskService(db, new ProjectWorkspaceService(db))
+            .SaveAsync(seed.ProjectId, edit ? seed.TaskId : null, seed.LeaderUserId, input, CancellationToken.None));
+
+        // Assert
+        var count = await WithDbAsync(db => db.ProjectTasks.CountAsync(t => t.ProjectId == seed.ProjectId));
+        var created = !edit && expected == TaskResult.Success;
+        Assert.That(result, Is.EqualTo(expected));
+        Assert.That(count, Is.EqualTo(created ? 2 : 1));
+        Assert.That(emails.Length, Is.EqualTo(created ? 1 : 0));
+        if (expected == TaskResult.PastDeadline)
+        {
+            Assert.That((await ReadStateAsync(seed)).ActivityCount, Is.Zero);
+        }
+    }
+
     [TestCase(true, false, false)]
     [TestCase(false, true, false)]
     [TestCase(true, true, true)]
