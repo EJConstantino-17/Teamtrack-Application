@@ -85,6 +85,14 @@ public sealed class ContributionService(
             }
 
             db.Deliverables.Add(deliverable);
+            // Persist the first work record and its status transition together.
+            // Failed validation, file storage or database commits must not start the task.
+            if (task.Status == ProjectTaskStatus.NotStarted)
+            {
+                task.Status = ProjectTaskStatus.InProgress;
+                workspaces.Log(actor, "TaskStatusChanged",
+                    $"Started “{task.Title}” by submitting a deliverable.", now);
+            }
             workspaces.Log(actor, "DeliverableSubmitted", $"Submitted a deliverable for task “{task.Title}”.", now);
             await db.SaveChangesAsync(ct);
             // An ambiguous commit must not remove a file that a persisted row might reference.

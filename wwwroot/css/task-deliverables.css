@@ -121,3 +121,23 @@
     .task-status-form { width: 100%; }
     .task-status-form .form-select { flex: 1; min-width: 0; }
 }
+
+/* Status and upload actions use sibling forms, in one visual workflow. */
+.task-status-controls { margin-top: .85rem; padding-block: .7rem; border-top: 1px solid var(--workspace-border, #dfe5f0); }
+.task-deliverable-controls > .task-submit-button { margin-top: .35rem; font-size: .74rem; }
+.task-deliverable-controls .task-status-form .btn { font-size: .74rem; }
+.task-revision-request { border-left: 3px solid #dba337; padding-left: .75rem; margin-block: .4rem; background: #fffaf0; }
+.task-revision-notes { margin: .4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-workflow-dialog { max-width: min(30rem, calc(100vw - 2rem)); width: 100%; max-height: calc(100dvh - 2rem); padding: 1.25rem; border: 1px solid var(--workspace-border, #dfe5f0); border-radius: .8rem; color: var(--workspace-ink, #172239); background: #fff; overflow-y: auto; }
+.task-workflow-dialog::backdrop { background: rgb(18 26 47 / .5); }
+.task-workflow-dialog h2 { font-size: 1.15rem; font-weight: 750; margin-bottom: .5rem; }
+.task-workflow-dialog p { font-size: .88rem; }
+.task-workflow-dialog-task { font-weight: 650; overflow-wrap: anywhere; }
+.task-workflow-dialog .form-label { font-size: .85rem; font-weight: 650; }
+.task-workflow-dialog textarea { font-size: .85rem; }
+.task-workflow-dialog .task-field-help { font-size: .76rem; }
+.task-workflow-dialog .task-field-error { margin-block: .55rem; }
+.task-workflow-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; margin-top: 1rem; }
+.task-workflow-confirmation { max-width: 38rem; }
+.task-workflow-confirmation h2 { overflow-wrap: anywhere; }
+.task-workflow-confirmation .task-workflow-dialog-actions { justify-content: flex-start; }

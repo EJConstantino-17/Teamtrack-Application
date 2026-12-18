@@ -111,32 +111,24 @@
                                     <div><dt>Deadline</dt><dd><time datetime="@task.Deadline.ToString("O")">@DisplayTime(task.Deadline)</time><small>Philippine time (UTC+08:00)</small></dd></div>
                                     <div><dt>Priority</dt><dd>@(string.IsNullOrWhiteSpace(task.Priority) ? "Not set" : task.Priority)</dd></div>
                                 </dl>
-                                @if (editable && (Model.IsLeader || task.AssignedToMe))
+                                @if (editable && Model.IsLeader)
                                 {
                                     <div class="task-actions">
-                                        @if (task.AssignedToMe)
-                                        {
-                                            <form asp-controller="Tasks" asp-action="Status" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" method="post" class="task-status-form">
-                                                <label for="status-@task.Id">Status</label>
-                                                <select name="status" id="status-@task.Id" class="form-select form-select-sm" aria-describedby="task-status-help-@task.Id">
-                                                    <option value="NotStarted" selected="@(task.Status == ProjectTaskStatus.NotStarted)">Not started</option>
-                                                    <option value="InProgress" selected="@(task.Status == ProjectTaskStatus.InProgress)">In progress</option>
-                                                    <option value="ForReview">For review</option>
-                                                </select>
-                                                <button type="submit" class="btn btn-sm btn-primary">Update status</button>
-                                            </form>
-                                        }
-                                        @if (Model.IsLeader)
-                                        {
-                                            <a asp-controller="Tasks" asp-action="Edit" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" class="btn btn-sm btn-outline-secondary">Edit task</a>
-                                        }
+                                        <a asp-controller="Tasks" asp-action="Edit" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" class="btn btn-sm btn-outline-secondary">Edit task</a>
                                     </div>
-                                    @if (task.AssignedToMe)
-                                    {
-                                        <p id="task-status-help-@task.Id" class="task-field-help">Status applies to all assignees. Make sure everyone has submitted before sending for review. Only the leader can approve the task as Done.</p>
-                                    }
                                 }
                             </section>
+
+                            @if (task.ReturnedForRevisionAt is DateTimeOffset returnedAt)
+                            {
+                                <section class="task-detail-section task-revision-request" aria-labelledby="task-revision-heading-@task.Id">
+                                    <div class="task-section-heading">
+                                        <h3 id="task-revision-heading-@task.Id">Latest revision request</h3>
+                                        <time class="task-deliverable-meta" datetime="@returnedAt.ToString("O")">@DisplayTime(returnedAt) PHT</time>
+                                    </div>
+                                    <p class="task-revision-notes">@(string.IsNullOrWhiteSpace(task.RevisionNotes) ? "The leader requested a revision without additional notes." : task.RevisionNotes)</p>
+                                </section>
+                            }
 
                             <section class="task-detail-section" aria-labelledby="task-submissions-@task.Id">
                                 <div class="task-section-heading">
@@ -189,7 +181,9 @@
                                     TemplateInfo = { HtmlFieldPrefix = "Deliverable" },
                                     ["DeliverableProjectId"] = Model.ProjectId,
                                     ["DeliverableTaskId"] = task.Id,
-                                    ["DeliverableTaskTitle"] = task.Title
+                                    ["DeliverableTaskTitle"] = task.Title,
+                                    ["DeliverableTaskStatus"] = task.Status,
+                                    ["DeliverableHasSubmittedWork"] = task.HasSubmittedWork
                                 };
                                 if (Model.ExpandedTaskId == task.Id && Model.DeliverableInput is not null)
                                 {
@@ -211,10 +205,19 @@
                                     <p class="mb-0">Submissions are paused while the task is under review. The leader can approve it or return it for revision.</p>
                                     @if (reviewable)
                                     {
-                                        <form asp-controller="Tasks" asp-action="Review" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" method="post" class="task-review-actions">
-                                            <button name="approve" value="true" type="submit" class="btn btn-sm btn-primary">Approve task</button>
-                                            <button name="approve" value="false" type="submit" class="btn btn-sm btn-outline-secondary">Return for revision</button>
-                                        </form>
+                                        <div class="task-review-actions">
+                                            <form asp-controller="Tasks" asp-action="Review" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" method="post">
+                                                <input type="hidden" name="approve" value="true" />
+                                                <button type="submit" class="btn btn-sm btn-primary">Approve task</button>
+                                            </form>
+                                            <form id="task-return-form-@task.Id" asp-controller="Tasks" asp-action="Review" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" method="post"
+                                                  data-task-workflow-return data-task-title="@task.Title">
+                                                <input type="hidden" name="approve" value="false" />
+                                                <input type="hidden" name="confirmed" value="false" />
+                                                <input type="hidden" name="revisionNotes" value="" />
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary">Return for revision</button>
+                                            </form>
+                                        </div>
                                     }
                                 </section>
                             }
@@ -243,9 +246,29 @@
     }
 </div>
 
+<dialog id="task-workflow-dialog" class="task-workflow-dialog" aria-labelledby="task-workflow-dialog-title" aria-describedby="task-workflow-dialog-message" data-task-workflow-dialog>
+    <form method="dialog" data-workflow-dialog-form>
+        <h2 id="task-workflow-dialog-title" data-workflow-dialog-title>Confirm task action</h2>
+        <p class="task-workflow-dialog-task" data-workflow-dialog-task></p>
+        <p id="task-workflow-dialog-message" data-workflow-dialog-message></p>
+        <div data-workflow-revision-fields hidden>
+            <label for="task-workflow-revision-notes" class="form-label">Revision notes <span class="text-body-secondary">(optional)</span></label>
+            <textarea id="task-workflow-revision-notes" class="form-control" rows="4" maxlength="@TaskWorkflowRules.MaxRevisionNotesLength"
+                      placeholder="Tell the assignees what needs to change." aria-describedby="task-workflow-revision-help task-workflow-dialog-error" data-workflow-revision-notes></textarea>
+            <p id="task-workflow-revision-help" class="task-field-help">Up to @TaskWorkflowRules.MaxRevisionNotesLength characters. These notes appear in the task.</p>
+        </div>
+        <p id="task-workflow-dialog-error" class="text-danger task-field-error" role="alert" data-workflow-dialog-error></p>
+        <div class="task-workflow-dialog-actions">
+            <button type="button" class="btn btn-outline-secondary" data-workflow-dialog-cancel>Cancel</button>
+            <button type="submit" class="btn btn-primary" data-workflow-dialog-confirm>Confirm</button>
+        </div>
+    </form>
+</dialog>
+
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/task-assignees.js" asp-append-version="true"></script>
     <script src="~/js/task-filters.js" asp-append-version="true"></script>
     <script src="~/js/deliverable-upload.js" asp-append-version="true"></script>
+    <script src="~/js/task-workflow.js" asp-append-version="true"></script>
 }

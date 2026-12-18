@@ -25,6 +25,9 @@ public record TaskListItem(
     ProjectTaskStatus Status, IReadOnlyList<string> Assignees, bool AssignedToMe)
 {
     public IReadOnlyList<TaskDeliverableItem> Deliverables { get; init; } = [];
+    public bool HasSubmittedWork { get; init; }
+    public string? RevisionNotes { get; init; }
+    public DateTimeOffset? ReturnedForRevisionAt { get; init; }
 
     public string StatusLabel => Status switch
     {
@@ -49,3 +52,7 @@ public record TaskDeliverableItem(
 {
     public bool? IsLate => Deadline is DateTimeOffset deadline ? SubmittedAt > deadline : null;
 }
+
+public record TaskWorkflowConfirmation(
+    int ProjectId, int TaskId, string TaskTitle, bool IsRevision,
+    [StringLength(1000, ErrorMessage = "Revision notes must be 1,000 characters or fewer.")] string? RevisionNotes);
