@@ -223,6 +223,80 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
         return TaskResult.Success;
     }
 
+        public async Task<TaskResult> DeleteAsync(
+        int projectId, int taskId, string userId,
+        CancellationToken ct)
+    {
+        await using var transaction =
+            await workspaces.LockProjectAsync(projectId, ct);
+
+        var actor = await FindActorAsync(projectId, userId, ct);
+
+        if (actor?.IsLeader != true)
+        {
+            return TaskResult.NotFound;
+        }
+
+        // Only the current group leader can delete tasks.
+        var isGroupLeader = await db.GroupMembers.AnyAsync(
+            member => member.GroupId == actor.Project.ProjectGroupId
+                && member.UserId == userId
+                && member.IsManager
+                && member.RemovedAt == null, ct);
+
+        if (!isGroupLeader)
+        {
+            return TaskResult.NotFound;
+        }
+
+        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        {
+            return TaskResult.ReadOnly;
+        }
+
+        var task = await db.ProjectTasks.SingleOrDefaultAsync(
+            item => item.ProjectId == projectId
+                && item.Id == taskId, ct);
+
+        if (task is null)
+        {
+            return TaskResult.NotFound;
+        }
+
+        if (task.Status is ProjectTaskStatus.ForReview
+            or ProjectTaskStatus.Done)
+        {
+            return TaskResult.InvalidStatus;
+        }
+
+        // Protect existing submitted contributions.
+        var hasDeliverables = await db.Deliverables.AnyAsync(
+            item => item.ProjectId == projectId
+                && item.ProjectTaskId == taskId, ct);
+
+        if (hasDeliverables)
+        {
+            return TaskResult.HasDeliverables;
+        }
+
+        var assignments = await db.TaskAssignments
+            .Where(item => item.ProjectId == projectId
+                && item.ProjectTaskId == taskId)
+            .ToListAsync(ct);
+
+        db.TaskAssignments.RemoveRange(assignments);
+        db.ProjectTasks.Remove(task);
+
+        workspaces.Log(actor, "TaskDeleted",
+            $"Deleted task “{task.Title}”.",
+            DateTimeOffset.UtcNow);
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return TaskResult.Success;
+    }
+
     private Task<ProjectMember?> FindActorAsync(int projectId, string userId, CancellationToken ct) =>
         db.ProjectMembers.Include(item => item.Project)
             .SingleOrDefaultAsync(item => item.ProjectId == projectId && item.UserId == userId
@@ -237,5 +311,6 @@ public enum TaskResult
     InvalidStatus,
     InvalidAssignees,
     InvalidRevisionNotes,
-    PastDeadline
+    PastDeadline,
+    HasDeliverables
 }
