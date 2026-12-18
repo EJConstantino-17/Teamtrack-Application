@@ -1,8 +1,26 @@
+@inject Microsoft.AspNetCore.Identity.UserManager<ApplicationUser> UserManager
 <ul class="navbar-nav ms-sm-auto">
 @if (User.Identity?.IsAuthenticated == true)
 {
+    var sidebar = ViewData["HasWorkspaceSidebar"] is true;
     <li class="nav-item">
-        <a class="nav-link" asp-area="Identity" asp-page="/Account/Manage/Index">Account</a>
+        @if (sidebar)
+        {
+            <a class="nav-link" asp-area="Identity" asp-page="/Account/Manage/Index">My Account</a>
+        }
+        else
+        {
+            var account = await UserManager.GetUserAsync(User);
+            var name = account?.FullName.Trim();
+            if (string.IsNullOrWhiteSpace(name)) name = account?.UserName;
+            var parts = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var initials = parts.Length == 0 ? "?" : System.Globalization.StringInfo.GetNextTextElement(parts[0]);
+            if (parts.Length > 1) initials += System.Globalization.StringInfo.GetNextTextElement(parts[^1]);
+            <a class="account-button" asp-area="Identity" asp-page="/Account/Manage/Index">
+                <span class="account-initials" aria-hidden="true">@initials.ToUpperInvariant()</span>
+                <span>My Account@(string.IsNullOrWhiteSpace(name) ? "" : $" - {name}")</span>
+            </a>
+        }
     </li>
     <li class="nav-item">
         <form method="post" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">

@@ -28,7 +28,7 @@
 }
 
 <div class="group-page">
-    <a asp-controller="Projects" asp-action="Index" asp-route-groupId="@group.Id" class="project-back">My Tracks</a>
+    <a asp-controller="Projects" asp-action="Index" asp-route-groupId="@group.Id" class="btn btn-outline-primary btn-sm project-back mb-2">My Tracks</a>
     <header class="project-heading">
         <h1>@group.Name</h1>
         @if (group.CanCreate)

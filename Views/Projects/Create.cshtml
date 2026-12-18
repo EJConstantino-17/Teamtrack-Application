@@ -7,7 +7,7 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
 }
-<a asp-action="Index" asp-route-groupId="@Model.GroupId" class="project-back">My Tracks</a>
+<a asp-action="Index" asp-route-groupId="@Model.GroupId" class="btn btn-outline-primary btn-sm project-back mb-2">My Tracks</a>
 <header class="project-heading"><h1>Create project</h1></header>
 <form asp-action="Create" method="post" class="project-panel project-form-panel group-create-form">
     <div asp-validation-summary="All" class="text-danger" role="alert"></div>
@@ -54,7 +54,7 @@
     </div>
     <div class="project-actions">
         <button type="submit" class="btn btn-primary">Create project</button>
-        <a asp-action="Index" asp-route-groupId="@Model.GroupId" class="btn btn-link">Cancel</a>
+        <a asp-action="Index" asp-route-groupId="@Model.GroupId" class="btn btn-outline-secondary">Cancel</a>
     </div>
 </form>
 @section Scripts {

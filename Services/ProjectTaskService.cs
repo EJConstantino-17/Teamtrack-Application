@@ -223,7 +223,7 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
         return TaskResult.Success;
     }
 
-        public async Task<TaskResult> DeleteAsync(
+    public async Task<TaskResult> DeleteAsync(
         int projectId, int taskId, string userId,
         CancellationToken ct)
     {
@@ -249,7 +249,7 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
             return TaskResult.NotFound;
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return TaskResult.ReadOnly;
         }

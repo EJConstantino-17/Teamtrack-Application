@@ -109,7 +109,7 @@
                                 {
                                     <a asp-controller="Projects" asp-action="Create" asp-route-groupId="@track.Id" class="btn btn-outline-primary">+ Create project</a>
                                 }
-                                <a asp-controller="Groups" asp-action="Details" asp-route-id="@track.Id" class="btn btn-link">@(roster.IsManager ? (roster.NeedsRosterReview ? "Review group roster" : "Manage group") : "View group members")</a>
+                                <a asp-controller="Groups" asp-action="Details" asp-route-id="@track.Id" class="btn btn-outline-primary">@(roster.IsManager ? (roster.NeedsRosterReview ? "Review group roster" : "Manage group") : "View group members")</a>
                                 @if (!roster.IsManager)
                                 {
                                     <small class="text-body-secondary">Only the group leader can create projects here.</small>

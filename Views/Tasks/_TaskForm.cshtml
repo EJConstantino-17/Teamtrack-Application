@@ -57,26 +57,18 @@
         <input asp-for="Priority" class="form-control" maxlength="30" placeholder="For example, High" />
         <span asp-validation-for="Priority" class="text-danger"></span>
     </div>
-        <button type="submit"
-            class="btn btn-primary @(isCreate ? "w-100" : null)">
-        @(isCreate ? "Assign task" : "Save task")
-    </button>
-
+    <button type="submit" class="btn btn-primary @(isCreate ? "w-100" : null)">@(isCreate ? "Assign task" : "Save task")</button>
     @if (!isCreate)
-{
-    @if (canDeleteTask)
     {
-        <button type="button"
-                class="btn btn-danger"
-                onclick="document.getElementById('delete-task-dialog').showModal();">
-            Delete task
-        </button>
+        @if (canDeleteTask)
+        {
+            <button type="button" class="btn btn-danger"
+                    onclick="document.getElementById('delete-task-dialog').showModal();">
+                Delete task
+            </button>
+        }
+        <a asp-action="Index" asp-route-projectId="@projectId" class="btn btn-outline-secondary">Cancel</a>
     }
-
-    <a asp-action="Index"
-       asp-route-projectId="@projectId"
-       class="btn btn-link">Cancel</a>
-}
 </form>
 
 @if (!isCreate && canDeleteTask)
