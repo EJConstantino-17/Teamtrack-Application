@@ -1,28 +1,59 @@
-@model IReadOnlyList<ProjectListItem>
+@model MyProjectsViewModel
 @{
     ViewData["Title"] = "My projects";
+    var invitationNotice = TempData["InvitationNotice"] as string;
+    var invitationNoticeKind = TempData["InvitationNoticeKind"] as string;
+    invitationNoticeKind = invitationNoticeKind is "success" or "warning" or "info" ? invitationNoticeKind : "info";
+    var invitationCodeInvalid = ViewData.ModelState.TryGetValue(nameof(Model.InvitationCode), out var codeState)
+        && codeState.Errors.Count > 0;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/invitations.css" asp-append-version="true" />
 }
 
 <header class="project-heading">
     <h1>My projects</h1>
-    @if (Model.Count > 0)
+    @if (Model.Projects.Count > 0)
     {
         <a asp-action="Create" class="btn btn-primary">Create project</a>
     }
 </header>
 
-@if (Model.Count == 0)
+@if (invitationNotice is not null)
+{
+    <p class="alert alert-@invitationNoticeKind" role="status">@invitationNotice</p>
+}
+
+<section class="project-panel invitation-code-panel" aria-labelledby="invitation-code-heading">
+    <h2 id="invitation-code-heading">Have an invitation code?</h2>
+    <p id="invitation-code-help" class="text-body-secondary">Paste the code or full invitation link from your project leader to review the project before joining.</p>
+    <form asp-controller="Projects" asp-action="ReviewInvitationCode" method="post">
+        <label asp-for="InvitationCode" class="form-label">Invitation code or link</label>
+        <div class="invitation-code-controls">
+            <input asp-for="InvitationCode" class="form-control" maxlength="2048" required
+                   autocomplete="off" autocapitalize="none" spellcheck="false"
+                   placeholder="Paste a code or invitation link"
+                   aria-describedby="invitation-code-help invitation-code-error"
+                   aria-invalid="@(invitationCodeInvalid ? "true" : "false")" />
+            <button type="submit" class="btn btn-primary">Review invitation</button>
+        </div>
+        <span asp-validation-for="InvitationCode" id="invitation-code-error" class="invitation-validation text-danger" role="alert"></span>
+    </form>
+</section>
+
+@if (Model.Projects.Count == 0)
 {
     <section class="project-panel project-empty">
         <h2>No projects yet</h2>
-        <p class="text-body-secondary">Create a project or open an invitation link from your group leader.</p>
+        <p class="text-body-secondary">Create a project or review an invitation from your project leader.</p>
         <a asp-action="Create" class="btn btn-primary">Create project</a>
     </section>
 }
 else
 {
     <ul class="project-grid">
-        @foreach (var project in Model)
+        @foreach (var project in Model.Projects)
         {
             var status = project.IsArchived ? "Archived" : project.IsCompleted ? "Completed" : "Active";
             <li class="project-panel project-card">

@@ -56,6 +56,11 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
     public async Task<(WorkspaceResult Result, string? Code)> InviteAsync(
         int id, string userId, string? email, string? recipientUserId, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(recipientUserId))
+        {
+            return (WorkspaceResult.RecipientNotRegistered, null);
+        }
+
         await using var transaction = await LockProjectAsync(id, ct);
         var leader = await FindLeaderAsync(id, userId, ct);
         if (leader is null)
@@ -68,8 +73,16 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.ReadOnly, null);
         }
 
+        // Recheck the registered account here as well as in the controller.
+        // No caller can create a generic or unregistered-recipient invitation.
+        var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == recipientUserId, ct);
+        if (!ProjectInvitationRules.MatchesRegisteredRecipient(account, email, recipientUserId))
+        {
+            return (WorkspaceResult.RecipientNotRegistered, null);
+        }
+
         var members = ActiveMembers(id);
-        if (recipientUserId is not null && await members.AnyAsync(member => member.UserId == recipientUserId, ct))
+        if (await members.AnyAsync(member => member.UserId == recipientUserId, ct))
         {
             return (WorkspaceResult.AlreadyMember, null);
         }
@@ -79,16 +92,22 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.Full, null);
         }
 
-        var code = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var now = DateTimeOffset.UtcNow;
+        var expiresAt = ProjectInvitationRules.GetNewInvitationExpiry(leader.Project.TargetEndDate, now);
+        if (expiresAt is null)
+        {
+            return (WorkspaceResult.ProjectDeadlinePassed, null);
+        }
+
+        var code = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         db.ProjectInvitations.Add(new ProjectInvitation
         {
             ProjectId = id,
             InvitedByMemberId = leader.Id,
-            RecipientEmail = email,
+            RecipientEmail = account!.Email,
             TokenHash = HashCode(code)!,
             CreatedAt = now,
-            ExpiresAt = now.AddDays(7)
+            ExpiresAt = expiresAt.Value
         });
         Log(leader, "InvitationCreated", "Created a project invitation.", now);
         await db.SaveChangesAsync(ct);
@@ -96,28 +115,51 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         return (WorkspaceResult.Success, code);
     }
 
-    public async Task<ProjectInvitationPreview?> PreviewAsync(string? code, string? email, CancellationToken ct)
+    public async Task<ProjectInvitationPreview?> PreviewAsync(
+        string? code, string userId, string? email, CancellationToken ct)
     {
         var hash = HashCode(code);
-        if (hash is null)
+        if (hash is null || string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(email))
         {
             return null;
         }
 
         var invitation = await db.ProjectInvitations.AsNoTracking()
             .Include(item => item.Project).ThenInclude(project => project.Group)
+            .Include(item => item.InvitedBy).ThenInclude(member => member.User)
             .SingleOrDefaultAsync(item => item.TokenHash == hash, ct);
-        return invitation is null || !MatchesRecipient(invitation, email)
-            ? null
-            : new ProjectInvitationPreview(invitation.Project.Title, invitation.Project.Group.Name,
-                IsAvailable(invitation, DateTimeOffset.UtcNow));
+        if (invitation is null || !ProjectInvitationRules.MatchesRecipient(invitation, email))
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var alreadyMember = false;
+        var evaluationOpen = false;
+        var memberCount = 0;
+        if (ProjectInvitationRules.IsPending(invitation, now))
+        {
+            alreadyMember = await ActiveMembers(invitation.ProjectId).AnyAsync(member => member.UserId == userId, ct);
+            evaluationOpen = await PeerEvaluationService.IsOpenAsync(db, invitation.ProjectId, ct);
+            memberCount = await ActiveMembers(invitation.ProjectId).CountAsync(ct);
+        }
+
+        now = DateTimeOffset.UtcNow;
+        var state = ProjectInvitationRules.GetReviewState(
+            invitation, now, alreadyMember, evaluationOpen, memberCount, MemberLimit);
+        var expiresAt = ProjectInvitationRules.GetEffectiveExpiry(invitation);
+        return new ProjectInvitationPreview(
+            invitation.Project.Title, invitation.Project.Group.Name, invitation.Project.Description,
+            invitation.Project.StartDate, invitation.Project.TargetEndDate, invitation.InvitedBy.User.FullName,
+            expiresAt, state.CanAccept, state.CanReject, state.UnavailableReason,
+            ExpiresAtProjectDeadline: expiresAt == ProjectInvitationRules.GetProjectDeadline(invitation.Project.TargetEndDate));
     }
 
     public async Task<(WorkspaceResult Result, int ProjectId)> AcceptAsync(
         string? code, string userId, string? email, CancellationToken ct)
     {
         var hash = HashCode(code);
-        if (hash is null)
+        if (hash is null || string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(email))
         {
             return (WorkspaceResult.NotFound, 0);
         }
@@ -131,8 +173,8 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
 
         await using var transaction = await LockProjectAsync(id.Value, ct);
         var invitation = await db.ProjectInvitations.Include(item => item.Project)
-            .SingleAsync(item => item.TokenHash == hash, ct);
-        if (!MatchesRecipient(invitation, email))
+            .SingleOrDefaultAsync(item => item.TokenHash == hash, ct);
+        if (invitation is null || !ProjectInvitationRules.MatchesRecipient(invitation, email))
         {
             return (WorkspaceResult.NotFound, 0);
         }
@@ -162,6 +204,14 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.Full, id.Value);
         }
 
+        // Database reads may finish after the deadline. Recheck immediately
+        // before changing membership, including for codes issued by older versions.
+        now = DateTimeOffset.UtcNow;
+        if (!IsAvailable(invitation, now))
+        {
+            return (WorkspaceResult.Unavailable, id.Value);
+        }
+
         if (member is null)
         {
             member = new ProjectMember { ProjectId = id.Value, UserId = userId, JoinedAt = now };
@@ -179,6 +229,54 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (WorkspaceResult.Success, id.Value);
+    }
+
+    public async Task<WorkspaceResult> RejectAsync(
+        string? code, string userId, string? email, CancellationToken ct)
+    {
+        var hash = HashCode(code);
+        if (hash is null || string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(email))
+        {
+            return WorkspaceResult.NotFound;
+        }
+
+        var projectId = await db.ProjectInvitations.Where(item => item.TokenHash == hash)
+            .Select(item => (int?)item.ProjectId).SingleOrDefaultAsync(ct);
+        if (projectId is null)
+        {
+            return WorkspaceResult.NotFound;
+        }
+
+        await using var transaction = await LockProjectAsync(projectId.Value, ct);
+        var invitation = await db.ProjectInvitations.Include(item => item.Project)
+            .SingleOrDefaultAsync(item => item.TokenHash == hash, ct);
+        if (invitation is null || !ProjectInvitationRules.MatchesRecipient(invitation, email))
+        {
+            return WorkspaceResult.NotFound;
+        }
+
+        if (!ProjectInvitationRules.IsPending(invitation, DateTimeOffset.UtcNow))
+        {
+            return WorkspaceResult.Unavailable;
+        }
+
+        if (await ActiveMembers(projectId.Value).AnyAsync(member => member.UserId == userId, ct))
+        {
+            return WorkspaceResult.AlreadyMember;
+        }
+
+        // Persist the recipient's rejection and invalidate this specific code/link.
+        // Membership is unchanged; a non-member is not recorded as a project-member actor.
+        var now = DateTimeOffset.UtcNow;
+        if (!ProjectInvitationRules.IsPending(invitation, now))
+        {
+            return WorkspaceResult.Unavailable;
+        }
+
+        invitation.RevokedAt = now;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return WorkspaceResult.Success;
     }
 
     public async Task<WorkspaceResult> RemoveAsync(int id, int memberId, string userId, CancellationToken ct)
@@ -347,13 +445,9 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         project.CompletedAt.HasValue || project.ArchivedAt.HasValue;
 
     private static bool IsAvailable(ProjectInvitation invitation, DateTimeOffset now) =>
-        invitation.AcceptedAt is null && invitation.RevokedAt is null
-        && invitation.ExpiresAt > now && !IsReadOnly(invitation.Project);
+        ProjectInvitationRules.IsPending(invitation, now);
 
-    private static bool MatchesRecipient(ProjectInvitation invitation, string? email) =>
-        invitation.RecipientEmail is null || string.Equals(invitation.RecipientEmail, email, StringComparison.OrdinalIgnoreCase);
-
-    private static string? HashCode(string? code) => code is { Length: 43 }
+    private static string? HashCode(string? code) => InvitationCodeParser.IsCode(code)
         ? Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code)))
         : null;
 }
@@ -367,5 +461,7 @@ public enum WorkspaceResult
     Full,
     ReassignmentRequired,
     EvaluationOpen,
-    Unavailable
+    Unavailable,
+    RecipientNotRegistered,
+    ProjectDeadlinePassed
 }

@@ -1,28 +1,82 @@
 @model ProjectInvitationPreview
 @{
     ViewData["Title"] = "Project invitation";
+    var code = ViewData["Code"] as string;
+    var hasUnavailableAction = !Model.CanAccept || !Model.CanReject;
+    var unavailableReason = Model.UnavailableReason;
+    if (hasUnavailableAction && string.IsNullOrWhiteSpace(unavailableReason))
+    {
+        unavailableReason = !Model.CanAccept && !Model.CanReject
+            ? "This invitation is no longer available."
+            : !Model.CanAccept
+                ? "This invitation cannot be accepted right now. You can still reject it."
+                : "This invitation cannot be rejected.";
+    }
 }
 
-<a asp-action="Index" class="project-back">My projects</a>
+@section Styles {
+    <link rel="stylesheet" href="~/css/invitations.css" asp-append-version="true" />
+}
+
+<a asp-controller="Projects" asp-action="Index" class="project-back">Back to My projects</a>
 <header class="project-heading"><h1>Project invitation</h1></header>
 
-<section class="project-panel project-form-panel">
+<section class="project-panel invitation-review" aria-labelledby="invited-project-heading">
     @if (TempData["WorkspaceNotice"] is string notice)
     {
         <p class="alert alert-info" role="status">@notice</p>
     }
 
-    @if (Model.IsAvailable)
+    <p class="invitation-group">@Model.GroupName</p>
+    <h2 id="invited-project-heading" class="invitation-project-title">@Model.ProjectTitle</h2>
+    <p class="invitation-inviter">Invited by @Model.InvitedByName</p>
+
+    <dl class="project-dates invitation-review-dates">
+        <div>
+            <dt>Start date</dt>
+            <dd><time datetime="@Model.StartDate.ToString("yyyy-MM-dd")">@Model.StartDate.ToString("MMM d, yyyy")</time></dd>
+        </div>
+        <div>
+            <dt>Target end date</dt>
+            <dd><time datetime="@Model.TargetEndDate.ToString("yyyy-MM-dd")">@Model.TargetEndDate.ToString("MMM d, yyyy")</time></dd>
+        </div>
+        @if (Model.ExpiresAt is DateTimeOffset expiresAt)
+        {
+            var expiryInPhilippineTime = expiresAt.ToOffset(TimeSpan.FromHours(8));
+            var expiryDisplay = Model.ExpiresAtProjectDeadline
+                ? $"{Model.TargetEndDate:MMM d, yyyy} — end of day (PHT)"
+                : expiryInPhilippineTime.ToString("MMM d, yyyy 'at' HH:mm 'PHT'");
+            <div class="invitation-expiry">
+                <dt>Invitation expires</dt>
+                <dd><time datetime="@expiresAt.ToString("O")">@expiryDisplay</time></dd>
+            </div>
+        }
+    </dl>
+
+    <section class="invitation-description-section" aria-labelledby="invitation-description-heading">
+        <h3 id="invitation-description-heading">Project description</h3>
+        <p class="project-description invitation-description">@Model.Description</p>
+    </section>
+
+    @if (hasUnavailableAction)
     {
-        <h2>@Model.ProjectTitle</h2>
-        <p class="text-body-secondary">You've been invited to join this project in @Model.GroupName.</p>
-        <form asp-action="Join" method="post">
-            <input type="hidden" name="code" value="@ViewData["Code"]" />
-            <button type="submit" class="btn btn-primary">Accept invitation</button>
-        </form>
+        <p id="invitation-availability" class="alert alert-warning" role="status">@unavailableReason</p>
     }
-    else
+
+    <div class="project-actions invitation-review-actions">
+        <form asp-controller="Projects" asp-action="Join" method="post">
+            <input type="hidden" name="code" value="@code" />
+            <button type="submit" class="btn btn-primary" disabled="@(!Model.CanAccept)"
+                    aria-describedby="@(Model.CanAccept ? "invitation-choice-help" : "invitation-availability")">Accept<span class="visually-hidden"> invitation to @Model.ProjectTitle</span></button>
+        </form>
+        <form asp-controller="Projects" asp-action="RejectInvitation" method="post">
+            <input type="hidden" name="code" value="@code" />
+            <button type="submit" class="btn btn-outline-secondary" disabled="@(!Model.CanReject)"
+                    aria-describedby="@(Model.CanReject ? "invitation-choice-help" : "invitation-availability")">Reject<span class="visually-hidden"> invitation to @Model.ProjectTitle</span></button>
+        </form>
+    </div>
+    @if (Model.CanAccept || Model.CanReject)
     {
-        <p class="mb-0">This invitation is no longer available.</p>
+        <p id="invitation-choice-help" class="form-text mb-0 mt-3">Accept to join the project. Reject to decline this invitation and make its code and link unavailable.</p>
     }
 </section>

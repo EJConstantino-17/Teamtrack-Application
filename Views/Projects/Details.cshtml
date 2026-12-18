@@ -5,6 +5,7 @@
     ViewData["WorkspaceProjectId"] = Model.Project.Id;
     ViewData["WorkspacePaneClass"] = "project-details-workspace";
     var invitationLink = TempData[$"InviteLink:{Model.Project.Id}"] as string;
+    var invitationCode = TempData[$"InviteCode:{Model.Project.Id}"] as string;
     var status = Model.Project.ArchivedAt.HasValue ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active";
     var canInvite = Model.IsLeader && !Model.IsReadOnly && Model.Members.Count < Model.MemberLimit;
     string Initials(string name)
@@ -113,7 +114,7 @@
             </ul>
         </section>
 
-        @if (canInvite || (Model.IsLeader && !Model.IsReadOnly && invitationLink is not null))
+        @if (canInvite || (Model.IsLeader && !Model.IsReadOnly && (invitationLink is not null || invitationCode is not null)))
         {
             <section class="dashboard-card" aria-labelledby="invite-heading">
                 <h2 id="invite-heading" class="mb-2">Invite a teammate</h2>
@@ -124,12 +125,22 @@
                         <input id="invite-link" class="form-control" value="@invitationLink" readonly />
                     </div>
                 }
+                @if (invitationCode is not null)
+                {
+                    <div class="mb-3">
+                        <label for="invite-code" class="form-label">One-time invitation code</label>
+                        <input id="invite-code" class="form-control font-monospace" value="@invitationCode" readonly
+                               spellcheck="false" aria-describedby="invite-code-help" />
+                        <p id="invite-code-help" class="form-text mb-0">Share this code with the teammate you invited. They can review it on My projects.</p>
+                    </div>
+                }
                 @if (canInvite)
                 {
                     <form asp-action="Invite" asp-route-id="@Model.Project.Id" method="post">
                         <label class="form-label" for="recipient">Email or username</label>
-                        <input id="recipient" name="recipient" maxlength="256" class="form-control" aria-describedby="invite-help" />
-                        <p class="form-text" id="invite-help">Leave blank to create a shareable link. Links expire after seven days.</p>
+                        <input id="recipient" name="recipient" maxlength="256" required class="form-control"
+                               autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="invite-help" />
+                        <p class="form-text" id="invite-help">Enter the email or username of a registered TeamTrack account. Invitations expire after seven days or at the end of the project's target end date in Philippine time, whichever comes first.</p>
                         <button class="btn btn-sm btn-primary" type="submit">Create invitation</button>
                     </form>
                 }

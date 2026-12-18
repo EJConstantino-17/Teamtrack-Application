@@ -1,0 +1,119 @@
+.invitation-code-panel {
+    max-width: 46rem;
+    margin-bottom: 1.25rem;
+}
+
+.invitation-code-panel p,
+.invitation-code-panel .form-label {
+    font-size: .875rem;
+}
+
+.invitation-code-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+}
+
+.invitation-code-controls input {
+    flex: 1 1 17rem;
+    min-width: 0;
+}
+
+.invitation-code-controls input[aria-invalid="true"] {
+    border-color: var(--bs-form-invalid-border-color, #dc3545);
+}
+
+.invitation-code-controls .btn {
+    flex: 0 0 auto;
+}
+
+.invitation-validation {
+    display: block;
+    margin-top: .4rem;
+    font-size: .875rem;
+}
+
+.invitation-validation:empty {
+    display: none;
+}
+
+.invitation-review {
+    max-width: 52rem;
+}
+
+.invitation-group {
+    margin-bottom: .3rem;
+    color: #54627b;
+    font-size: .875rem;
+}
+
+.invitation-review .invitation-project-title {
+    margin-bottom: .45rem;
+    color: var(--workspace-ink);
+    font-size: clamp(1.15rem, 2.5vw, 1.45rem);
+    line-height: 1.3;
+}
+
+.invitation-inviter {
+    margin-bottom: 1.25rem;
+    color: #54627b;
+    font-size: .9rem;
+}
+
+.invitation-review-dates {
+    margin: 0;
+    padding-block: 1rem;
+    border-block: 1px solid var(--workspace-border);
+}
+
+.invitation-expiry {
+    grid-column: 1 / -1;
+}
+
+.invitation-description-section {
+    margin-block: 1.25rem;
+}
+
+.invitation-description-section h3 {
+    margin-bottom: .6rem;
+    font-size: .95rem;
+    font-weight: 700;
+}
+
+.invitation-description {
+    margin-bottom: 0;
+    white-space: pre-wrap;
+    line-height: 1.65;
+}
+
+.invitation-review .alert {
+    font-size: .9rem;
+}
+
+.invitation-review-actions {
+    margin-top: 1rem;
+}
+
+.invitation-review-actions .btn {
+    min-width: 7rem;
+    min-height: 44px;
+}
+
+@media (max-width: 575px) {
+    .invitation-code-controls > * {
+        flex-basis: 100%;
+        width: 100%;
+    }
+
+    .invitation-review-dates {
+        grid-template-columns: 1fr;
+    }
+
+    .invitation-review-actions > form {
+        flex: 1 1 8rem;
+    }
+
+    .invitation-review-actions .btn {
+        width: 100%;
+    }
+}
