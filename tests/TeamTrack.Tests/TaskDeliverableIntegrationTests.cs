@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1290,6 +1291,39 @@ public sealed class TaskDeliverableIntegrationTests
 
     private AsyncServiceScope NewScope() =>
         (provider ?? throw new InvalidOperationException("Test services are unavailable.")).CreateAsyncScope();
+
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(true, true, true)]
+    public async Task ProjectComplete_RequiresLeaderAndConfirmation(bool leader, bool confirmed, bool shouldComplete)
+    {
+        // Arrange
+        var seed = await SeedAsync();
+        await using var scope = NewScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, leader ? seed.LeaderUserId : seed.MemberUserId)], "TestAuthentication"))
+        };
+        var controller = new ProjectsController(db, users, new ProjectWorkspaceService(db), new NoEmailSender(),
+            new ConfigurationBuilder().Build(), new TestWebEnvironment(uploadRoot), NullLogger<ProjectsController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+            TempData = new TempDataDictionary(context, new MemoryTempDataProvider())
+        };
+
+        // Act
+        var response = await controller.Complete(seed.ProjectId, CancellationToken.None, confirmed);
+
+        // Assert
+        var project = await db.Projects.AsNoTracking().SingleAsync(p => p.Id == seed.ProjectId);
+        var events = await db.ProjectActivities.CountAsync(a => a.ProjectId == seed.ProjectId && a.EventType == "ProjectCompleted");
+        Assert.That(response, Is.TypeOf(leader ? typeof(RedirectToActionResult) : typeof(NotFoundResult)));
+        Assert.That(project.CompletedAt.HasValue, Is.EqualTo(shouldComplete));
+        Assert.That(events, Is.EqualTo(shouldComplete ? 1 : 0));
+    }
 
     [TestCase(false)]
     [TestCase(true)]

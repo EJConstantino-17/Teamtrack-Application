@@ -306,8 +306,15 @@ public class ProjectsController(
             "Project leadership transferred.");
 
     [HttpPost]
-    public async Task<IActionResult> Complete(int id, CancellationToken ct) =>
-        WorkspaceResponse(id, await workspaces.CloseAsync(id, false, UserId, ct), "Project marked as completed.");
+    public async Task<IActionResult> Complete(int id, CancellationToken ct, [FromForm] bool confirmed = false)
+    {
+        if (!confirmed)
+        {
+            return Notice(id, "Confirm that you want to mark the project as completed.");
+        }
+
+        return WorkspaceResponse(id, await workspaces.CloseAsync(id, false, UserId, ct), "Project marked as completed.");
+    }
 
     [HttpPost]
     public async Task<IActionResult> Archive(int id, CancellationToken ct) =>
