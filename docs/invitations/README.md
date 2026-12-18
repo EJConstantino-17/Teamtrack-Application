@@ -3,14 +3,15 @@
 ## Intended user flow
 
 1. A project leader enters an existing TeamTrack account's email or username in **Project details > Invite a teammate**.
+   If that leader is also a current manager of the confirmed, unarchived group, they may explicitly select **Also add to this group's roster**. The default remains project-only.
 2. Blank/whitespace input is rejected. An unknown email or username produces a clear registration message and no new invitation is created.
 3. For a registered recipient, the leader receives a one-time invitation code and link. The existing email-sending behavior remains available.
-4. The recipient signs in to that account and opens **My projects > Have an invitation code?**.
+4. The recipient signs in to that account and opens **My Tracks > Have an invitation code?**.
 5. The recipient pastes the code or complete link and selects **Review invitation**.
 6. The review displays the project's stored title, group, description, inviter, start/target dates, and effective invitation expiry in Philippine time (PHT, UTC+08:00).
-7. **Accept** joins the project; **Reject** invalidates that invitation's code/link without adding a membership.
+7. **Accept** joins the project and, only when the preview explicitly includes it, the group roster for future projects. **Reject** invalidates that invitation's code/link without removing any existing memberships.
 
-My projects has no received-invitation inbox, polling, or email-confirmation prompt in this revision. Code-based invitations require a signed-in matching account and the secret code, but do not add an email-confirmation requirement to the existing sign-in behavior.
+My Tracks has no received-invitation inbox, polling, or email-confirmation prompt in this revision. Code-based invitations require a signed-in matching account and the secret code, but do not add an email-confirmation requirement to the existing sign-in behavior.
 
 The project description is the creator's actual stored text. Razor encodes it normally, and CSS preserves its line breaks; it is not rendered as raw HTML.
 
@@ -22,7 +23,17 @@ A code alone does not let another signed-in account inspect or answer a targeted
 
 The parser accepts the existing 43-character base64url code or one code query value from a supported HTTP(S) or root-relative TeamTrack Projects/Join link. It preserves code case, caps raw input at 2048 characters, and rejects duplicate codes, credentials in URLs, and unexpected routes. A pasted link's external host is never followed; the app uses its own preview route.
 
-POST actions retain the controller's authorization and antiforgery filters. Responses that contain invitation information are no-store. Reject runs under the same project lock used by acceptance and sets the existing RevokedAt field. It cannot overwrite accepted, expired, already-revoked, or closed-project invitations. It does not remove an existing project member or manufacture an activity actor for a non-member.
+POST actions retain the controller's authorization and antiforgery filters. Responses that contain invitation information are no-store. Reject runs under the same group-then-project locks used by acceptance and sets the existing RevokedAt field. It cannot overwrite accepted, expired, already-revoked, or closed-project invitations. It does not remove an existing project member or manufacture an activity actor for a non-member.
+
+## Optional group membership
+
+Project membership and group membership are separate. A project-only invitation never makes the recipient a reusable group member, including while a migrated group's roster awaits review. An invitation that includes group membership adds the recipient to future projects created from the group; it does not open other existing projects or give group-management or project-leadership privileges.
+
+The sender must still be an active group manager when a group invitation is accepted. The group must be confirmed and unarchived, and its 12-member limit is checked again. Existing project members may receive this explicit group invitation without consuming a second place in the project. A full project therefore does not block a group invitation for someone already in that project; other invitation and evaluation restrictions still apply.
+
+Removing or leaving a group revokes pending group invitations addressed to or issued by that member within the group. Older tokens cannot restore a removed group membership; a current manager must issue a new invitation. Archiving a group revokes its pending group invitations, and restoring it does not revive those tokens. Old invitation rows migrate with `IncludeGroupMembership = false`.
+
+See [the reusable-groups guide](../groups/README.md) for roster review, management, and database migration steps.
 
 ## Invitation expiry and the project deadline
 
@@ -38,26 +49,26 @@ This deadline rule applies to invitation creation and responses. Project and tas
 
 - Invitations expire after at most seven days and cannot outlast the project deadline described above.
 - The active team limit remains 12, including the leader.
-- An active project member cannot receive a new invitation to that project.
-- A full team or an open peer evaluation blocks Accept, while a pending invitation may still be rejected.
+- An active project member cannot receive another project-only invitation; an explicit group invitation is allowed when they have not joined that group.
+- A full team blocks adding another project member. An open peer evaluation blocks Accept, while a pending invitation may still be rejected.
 - Completed/archived projects, a passed project deadline, and used/expired/revoked invitations disable both review actions.
 - Existing leadership transfer, removal, project lifecycle, task, and evaluation behavior remains outside this change.
 
-No database migration, connection-string edit, package update, or global authentication change is included. The earlier NUnit project and solution configuration remain in place.
+The reusable-groups update includes a database migration for group rosters, names, and explicit invitation scope. No connection-string edit, package update, or global authentication change is included. The earlier NUnit project and solution configuration remain in place.
 
 ## Verification
 
 Run from the project root:
 
 ```powershell
-dotnet test .\tests\TeamTrack.Tests\TeamTrack.Tests.csproj
+dotnet test .\tests\TeamTrack.Tests\TeamTrack.Tests.csproj --filter "TestCategory!=SqlServerIntegration"
 ```
 
-Run the complete suite, including the new deadline regression cases. For the supplied baseline, this revision defines an expected **194 cases: 161 existing cases plus 33 new deadline cases**. These are defined cases, not a claimed test pass. The new deadline cases and the complete updated suite still require local compilation and execution; the user's earlier 161-case Windows pass does not verify this revision. The count can be higher if the team adds tests. Require a successful run with zero failures.
+Run the ordinary suite, including existing invitation/deadline and account-deletion cases. Then run the explicit SQL Server fixtures described in the reusable-groups guide. Earlier test results do not verify the new group behavior. Require successful local compilation and zero failed tests; review skipped tests instead of treating them as passes.
 
-The revised C# code, Razor views, and NUnit suite were not compiled or executed in the preparation workspace because the .NET SDK is unavailable. Static checks and source review are not substitutes for an actual local build and database-backed app check. Earlier test results do not establish that this deadline revision passes.
+The revised C# code, Razor views, and NUnit suite were not compiled or executed in the preparation workspace because the .NET SDK and SQL Server are unavailable. Static checks and source review are not substitutes for an actual local build and database-backed app check.
 
-There is no new JavaScript and no Node test requirement in this revision. The previous inbox polling script and its tests belong only to that superseded version and are removed when its patch is reversed.
+The group selector adds `wwwroot/js/groups.js` with focused tests at `tests/js/groups.test.cjs`. It does not add received-invitation polling. The old inbox polling script belongs only to the superseded inbox revision.
 
 ### Manual checks before commit
 
@@ -68,10 +79,10 @@ Use test accounts and a project intended for testing. Use a normal browser sessi
 | Empty/whitespace recipient | Form or server validation; no invitation created |
 | Unknown email/username | Registration message; no invitation created |
 | Registered recipient | Code/link generated for that account |
-| Registered account with unconfirmed email | May use its valid code; no confirmation prompt on My projects |
+| Registered account with unconfirmed email | May use its valid code; no confirmation prompt on My Tracks |
 | Valid code pasted by the intended recipient | Review shows the actual project description and context |
 | Same code pasted by another account | Generic invalid/not-your-account feedback; no project preview or membership change |
-| Accept valid invitation | Recipient appears in Members and My projects |
+| Accept valid invitation | Recipient appears in Members and My Tracks |
 | Reject a different pending invitation | Rejection persists; its code/link cannot be accepted later |
 | Full project or open evaluation | Accept disabled/rejected; pending invitation may still be rejected |
 | Closed project or used/expired/revoked invite | Both actions unavailable; no new membership |

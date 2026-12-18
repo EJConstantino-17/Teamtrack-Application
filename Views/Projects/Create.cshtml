@@ -1,33 +1,42 @@
 @model CreateProjectInput
 @{
     ViewData["Title"] = "Create project";
+    var group = ViewData["SelectedGroup"] as GroupChoice;
 }
-
-<a asp-action="Index" class="project-back">My projects</a>
+@section Styles {
+    <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
+}
+<a asp-action="Index" asp-route-groupId="@Model.GroupId" class="project-back">My Tracks</a>
 <header class="project-heading"><h1>Create project</h1></header>
-
-<form asp-action="Create" method="post" class="project-panel project-form-panel">
-    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+<form asp-action="Create" method="post" class="project-panel project-form-panel group-create-form">
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <input type="hidden" asp-for="GroupId" />
     <div class="mb-3">
-        <label asp-for="GroupId" class="form-label">Group</label>
-        <select asp-for="GroupId" asp-items="ViewBag.Groups" class="form-select">
-            <option value="">Create a new group</option>
-        </select>
+        <label for="selected-group" class="form-label">Group name</label>
+        <input id="selected-group" class="form-control group-locked-name" value="@(group?.Name)" readonly />
+        <p class="form-text">Projects belong to the selected group. To use another group, return to My Tracks.</p>
     </div>
-    <div class="mb-3">
-        <label asp-for="GroupName" class="form-label"></label>
-        <input asp-for="GroupName" class="form-control" aria-describedby="group-name-help" />
-        <div id="group-name-help" class="form-text">Enter a name if you selected a new group.</div>
-        <span asp-validation-for="GroupName" class="text-danger"></span>
-    </div>
+    @if (group is not null)
+    {
+        <section class="group-roster-preview mb-4" aria-labelledby="group-preview-heading">
+            <h2 id="group-preview-heading">Members in this project (@group.MemberCount)</h2>
+            <p class="form-text">All current group members will join this new project. You will be its initial project leader. Existing project memberships and leaders stay unchanged.</p>
+            <ul class="group-roster group-roster-compact">
+                @foreach (var member in group.Members)
+                {
+                    <li><span>@member.Name</span><span class="group-member-role">@(member.IsManager ? "Group leader" : "Member")</span></li>
+                }
+            </ul>
+        </section>
+    }
     <div class="mb-3">
         <label asp-for="Title" class="form-label"></label>
-        <input asp-for="Title" class="form-control" />
+        <input asp-for="Title" class="form-control" maxlength="150" autofocus />
         <span asp-validation-for="Title" class="text-danger"></span>
     </div>
     <div class="mb-3">
         <label asp-for="Description" class="form-label"></label>
-        <textarea asp-for="Description" class="form-control" rows="4"></textarea>
+        <textarea asp-for="Description" class="form-control" rows="4" maxlength="2000"></textarea>
         <span asp-validation-for="Description" class="text-danger"></span>
     </div>
     <div class="row">
@@ -44,10 +53,9 @@
     </div>
     <div class="project-actions">
         <button type="submit" class="btn btn-primary">Create project</button>
-        <a asp-action="Index" class="btn btn-link">Cancel</a>
+        <a asp-action="Index" asp-route-groupId="@Model.GroupId" class="btn btn-link">Cancel</a>
     </div>
 </form>
-
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }

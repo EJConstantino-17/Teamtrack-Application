@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="~/css/invitations.css" asp-append-version="true" />
 }
 
-<a asp-controller="Projects" asp-action="Index" class="project-back">Back to My projects</a>
+<a asp-controller="Projects" asp-action="Index" class="project-back">Back to My Tracks</a>
 <header class="project-heading"><h1>Project invitation</h1></header>
 
 <section class="project-panel invitation-review" aria-labelledby="invited-project-heading">
@@ -58,6 +58,19 @@
         <p class="project-description invitation-description">@Model.Description</p>
     </section>
 
+    <div id="invitation-scope" class="alert alert-info">
+        @if (Model.IncludeGroupMembership)
+        {
+            <strong>Project and group membership</strong>
+            <p class="mb-0 mt-1">This invitation includes the project and the @Model.GroupName group roster. While you remain a group member, you will be included in future projects created in that group and can create projects with its current members. It does not open other existing projects.</p>
+        }
+        else
+        {
+            <strong>Project membership only</strong>
+            <p class="mb-0 mt-1">This invitation is for this project. It does not add you to the group's roster or open its other projects.</p>
+        }
+    </div>
+
     @if (hasUnavailableAction)
     {
         <p id="invitation-availability" class="alert alert-warning" role="status">@unavailableReason</p>
@@ -67,7 +80,7 @@
         <form asp-controller="Projects" asp-action="Join" method="post">
             <input type="hidden" name="code" value="@code" />
             <button type="submit" class="btn btn-primary" disabled="@(!Model.CanAccept)"
-                    aria-describedby="@(Model.CanAccept ? "invitation-choice-help" : "invitation-availability")">Accept<span class="visually-hidden"> invitation to @Model.ProjectTitle</span></button>
+                    aria-describedby="@(Model.CanAccept ? "invitation-choice-help invitation-scope" : "invitation-availability invitation-scope")">Accept<span class="visually-hidden"> invitation to @Model.ProjectTitle</span></button>
         </form>
         <form asp-controller="Projects" asp-action="RejectInvitation" method="post">
             <input type="hidden" name="code" value="@code" />
@@ -77,6 +90,6 @@
     </div>
     @if (Model.CanAccept || Model.CanReject)
     {
-        <p id="invitation-choice-help" class="form-text mb-0 mt-3">Accept to join the project. Reject to decline this invitation and make its code and link unavailable.</p>
+        <p id="invitation-choice-help" class="form-text mb-0 mt-3">@(Model.IncludeGroupMembership ? "Accept the project and group invitation." : "Accept the project invitation.") Reject to decline this invitation and make its code and link unavailable.</p>
     }
 </section>

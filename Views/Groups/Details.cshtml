@@ -1,0 +1,232 @@
+@model GroupDetailsViewModel
+@{
+    var group = Model.Group;
+    ViewData["Title"] = group.Name;
+    var selectedRoster = new HashSet<string>(StringComparer.Ordinal);
+    if (ViewData.ModelState.TryGetValue("memberUserIds", out var rosterState))
+    {
+        if (rosterState.RawValue is string singleId)
+        {
+            selectedRoster.Add(singleId);
+        }
+        else if (rosterState.RawValue is IEnumerable<string> postedIds)
+        {
+            selectedRoster.UnionWith(postedIds);
+        }
+    }
+    var selectedCount = group.Members.Count(member => member.IsManager || selectedRoster.Contains(member.UserId));
+    var renameValue = ViewData.ModelState.TryGetValue("name", out var renameState)
+        ? renameState.AttemptedValue : group.Name;
+    var successorValue = ViewData.ModelState.TryGetValue("successorUserId", out var successorState)
+        ? successorState.AttemptedValue : null;
+    var renameInvalid = renameState is not null && renameState.Errors.Count > 0;
+    var transferInvalid = successorState is not null && successorState.Errors.Count > 0;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
+}
+
+<div class="group-page">
+    <a asp-controller="Projects" asp-action="Index" asp-route-groupId="@group.Id" class="project-back">My Tracks</a>
+    <header class="project-heading">
+        <h1>@group.Name</h1>
+        @if (group.CanCreate)
+        {
+            <a asp-controller="Projects" asp-action="Create" asp-route-groupId="@group.Id" class="btn btn-primary">New project in this group</a>
+        }
+    </header>
+    <p class="group-card-meta">Group #@group.Id · Created by @group.CreatorName · You are a @(group.IsManager ? "group manager" : group.NeedsRosterReview ? "roster candidate" : "member")</p>
+    <p class="group-intro">The group leader can create projects here with the current roster. The new project has its own leader and membership. Group changes do not change the members, leaders, or access of existing projects.</p>
+
+    @if (TempData["GroupNotice"] is string notice)
+    {
+        <p class="alert alert-info" role="status">@notice</p>
+    }
+    <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+
+    @if (group.IsArchived)
+    {
+        <p class="alert alert-warning" role="status">This group is archived. A group manager must restore it before anyone creates a project or adds group members through an invitation. Closed projects remain available to their members. If this is an older archive with active projects, restore the group first and ask the project leaders to close their projects.</p>
+    }
+    @if (group.HasLegacyNameConflict)
+    {
+        <p class="alert alert-warning" role="status">Another legacy group by the same creator has this name. This is Group #@group.Id. A group manager can rename it below; groups and their projects are kept separate.</p>
+    }
+
+    <div class="group-details-grid">
+        <div class="project-panel-stack">
+            <section class="project-panel" aria-labelledby="group-roster-heading">
+                <div class="project-card-heading mb-2">
+                    <h2 id="group-roster-heading" class="mb-0">@(group.NeedsRosterReview ? "Review group roster" : "Group members")</h2>
+                    <span class="project-status">@group.MemberCount @(group.NeedsRosterReview ? "candidates" : "of 12")</span>
+                </div>
+                @if (group.NeedsRosterReview)
+                {
+                    <p class="form-text">These candidates were saved from this group's earlier projects when group rosters were introduced. A manager must choose and confirm up to 12 current members before the group is used for new projects. Unselected people keep their existing project memberships.</p>
+                    <p class="form-text">Later project-only invitations do not add roster candidates. After confirming the roster, add other teammates through invitations that explicitly include group membership.</p>
+                    @if (group.IsManager && !group.IsArchived)
+                    {
+                        <form asp-controller="Groups" asp-action="ConfirmRoster" asp-route-id="@group.Id" method="post"
+                              data-group-roster-form data-group-manager-id="@Model.ViewerUserId">
+                            <p id="group-roster-help" class="form-text">Select the people who should join future projects. The group manager is included.</p>
+                            <ul class="group-roster">
+                                @for (var index = 0; index < group.Members.Count; index++)
+                                {
+                                    var member = group.Members[index];
+                                    var isSelected = member.IsManager || selectedRoster.Contains(member.UserId);
+                                    <li>
+                                        <label class="group-roster-check" for="roster-member-@index">
+                                            <input id="roster-member-@index" type="checkbox" name="memberUserIds" value="@member.UserId"
+                                                   class="form-check-input" checked="@isSelected" disabled="@member.IsManager"
+                                                   aria-describedby="group-roster-help group-roster-count group-roster-error" data-group-roster-member />
+                                            <span class="group-member-identity"><strong>@member.Name</strong><span class="group-member-role">@(member.IsManager ? "Group manager · included" : "Roster candidate")</span></span>
+                                        </label>
+                                        @if (member.IsManager)
+                                        {
+                                            <input type="hidden" name="memberUserIds" value="@member.UserId" />
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                            <p id="group-roster-count" class="form-text" data-group-roster-count role="status" aria-live="polite" aria-atomic="true">@selectedCount of 12 members selected.</p>
+                            <p id="group-roster-error" class="text-danger" data-group-roster-error role="alert"></p>
+                            <button type="submit" class="btn btn-primary" data-group-roster-submit>Confirm group roster</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="alert alert-info">@(group.IsArchived ? "Restore the group before reviewing its roster." : "A group manager must review and confirm these candidates. New projects are unavailable until then.")</p>
+                        <ul class="group-roster">
+                            @foreach (var member in group.Members)
+                            {
+                                <li><span class="group-member-identity"><strong>@member.Name</strong><span class="group-member-role">@(member.IsManager ? "Group manager" : "Roster candidate")</span></span></li>
+                            }
+                        </ul>
+                    }
+                }
+                else
+                {
+                    <p class="form-text">These members will be included in future projects. Removing a member from this group does not remove them from any existing project. New members join this roster through invitations that include group membership; project-only invitations leave it unchanged.</p>
+                    <ul class="group-roster">
+                        @foreach (var member in group.Members)
+                        {
+                            <li>
+                                <div class="group-member-identity">
+                                    <strong>@member.Name @(member.UserId == Model.ViewerUserId ? "(you)" : null)</strong>
+                                    <span class="group-member-role">@(member.IsManager ? "Group manager" : "Member")</span>
+                                </div>
+                                @if (group.IsManager && !member.IsManager)
+                                {
+                                    <form asp-controller="Groups" asp-action="RemoveMember" asp-route-id="@group.Id" method="post">
+                                        <input type="hidden" name="memberUserId" value="@member.UserId" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove from group<span class="visually-hidden">: @member.Name</span></button>
+                                    </form>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section class="project-panel" aria-labelledby="group-projects-heading">
+                <h2 id="group-projects-heading">Your projects in this group</h2>
+                <p class="form-text">Only projects you belong to appear here. Joining the group does not open its previous projects.</p>
+                @if (Model.Projects.Count == 0)
+                {
+                    <p class="text-body-secondary mb-0">You do not belong to a project in this group yet.</p>
+                }
+                else
+                {
+                    <ul class="group-project-links">
+                        @foreach (var project in Model.Projects)
+                        {
+                            <li><a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@project.Id">@project.Title</a></li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+
+        <div class="project-panel-stack">
+            @if (group.IsManager)
+            {
+                <section class="project-panel group-settings" aria-labelledby="group-settings-heading">
+                    <h2 id="group-settings-heading">Manage group</h2>
+                    <details open="@renameInvalid">
+                        <summary>Rename group</summary>
+                        <form asp-controller="Groups" asp-action="Rename" asp-route-id="@group.Id" method="post">
+                            <label for="group-rename" class="form-label">Group name</label>
+                            <input id="group-rename" name="name" value="@renameValue" class="form-control" maxlength="150" required
+                                   aria-describedby="group-rename-help group-rename-error" aria-invalid="@(renameInvalid ? "true" : "false")" />
+                            <p id="group-rename-help" class="form-text">The group keeps its members and projects. Its name must be different from other groups created by the same account.</p>
+                            @Html.ValidationMessage("name", null, new { @class = "text-danger", id = "group-rename-error" })
+                            <button type="submit" class="btn btn-sm btn-outline-primary mt-2">Save group name</button>
+                        </form>
+                    </details>
+                    <details open="@transferInvalid">
+                        <summary>Transfer group management</summary>
+                        @if (group.NeedsRosterReview)
+                        {
+                            <p class="form-text mt-2">Restore the group if archived and confirm its roster before transferring management.</p>
+                        }
+                        else if (!group.Members.Any(member => !member.IsManager))
+                        {
+                            <p class="form-text mt-2">There is no other current group member to transfer management to. You can archive the group below if it is no longer needed.</p>
+                        }
+                        else
+                        {
+                            <form asp-controller="Groups" asp-action="TransferManagement" asp-route-id="@group.Id" method="post">
+                                <label for="group-successor" class="form-label">New group manager</label>
+                                <select id="group-successor" name="successorUserId" class="form-select" required
+                                        aria-describedby="group-transfer-help group-transfer-error" aria-invalid="@(transferInvalid ? "true" : "false")">
+                                    <option value="">Choose a current member</option>
+                                    @foreach (var member in group.Members.Where(member => !member.IsManager))
+                                    {
+                                        <option value="@member.UserId" selected="@(member.UserId == successorValue)">@member.Name</option>
+                                    }
+                                </select>
+                                <p id="group-transfer-help" class="form-text">The selected person manages this group's roster and settings. You remain a group member. Project leaders stay the same.</p>
+                                @Html.ValidationMessage("successorUserId", null, new { @class = "text-danger", id = "group-transfer-error" })
+                                <button type="submit" class="btn btn-sm btn-outline-primary mt-2">Transfer management</button>
+                            </form>
+                        }
+                    </details>
+                    <details>
+                        <summary>@(group.IsArchived ? "Restore group" : "Archive group")</summary>
+                        <form asp-controller="Groups" asp-action="@(group.IsArchived ? "Restore" : "Archive")" asp-route-id="@group.Id" method="post">
+                            <p class="form-text">@(group.IsArchived
+                                ? "Restoring lets the group be used again once its roster is confirmed. Existing projects are unchanged."
+                                : "All projects must be completed or archived before the group can be archived. Existing records and their individual project statuses are preserved.")</p>
+                            @if (!group.IsArchived && group.HasActiveProjects)
+                            {
+                                <p class="text-body-secondary" role="status">This group still has active projects. Ask their project leaders to close them first.</p>
+                            }
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" disabled="@(!group.IsArchived && !group.CanArchive)">@(group.IsArchived ? "Restore group" : "Archive group")</button>
+                        </form>
+                    </details>
+                    <p class="form-text mb-0">To leave a group with other members, transfer group management first.</p>
+                </section>
+            }
+            else
+            {
+                <section class="project-panel" aria-labelledby="group-leave-heading">
+                    <h2 id="group-leave-heading">Leave group</h2>
+                    <p id="group-leave-help" class="form-text">You will no longer be included in new projects from this group or be able to create projects in it. You keep your memberships and roles in existing projects.</p>
+                    @if (group.NeedsRosterReview)
+                    {
+                        <p id="group-leave-unavailable" class="form-text">Ask the group manager to review the saved roster first. They can exclude you from the confirmed group without changing your existing projects.</p>
+                    }
+                    <form asp-controller="Groups" asp-action="Leave" asp-route-id="@group.Id" method="post">
+                        <button type="submit" class="btn btn-outline-danger" disabled="@group.NeedsRosterReview"
+                                aria-describedby="@(group.NeedsRosterReview ? "group-leave-help group-leave-unavailable" : "group-leave-help")">Leave group</button>
+                    </form>
+                </section>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/groups.js" asp-append-version="true"></script>
+}
