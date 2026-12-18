@@ -4,13 +4,17 @@
     ViewData["WorkspaceProjectId"] = Model.ProjectId;
     ViewData["WorkspacePaneClass"] = "evaluation-workspace";
     ViewData["Title"] = "Peer evaluation";
-    var criteria = new[]
+    var criteria = new (string Key, string Label, Func<PeerRatingInput, int> Score)[]
     {
-        (Key: nameof(PeerRatingInput.QualityOfWork), Label: "Quality of work"),
-        (Key: nameof(PeerRatingInput.Reliability), Label: "Reliability and meeting deadlines"),
-        (Key: nameof(PeerRatingInput.Teamwork), Label: "Communication and teamwork"),
-        (Key: nameof(PeerRatingInput.Participation), Label: "Effort and participation")
+        (Key: nameof(PeerRatingInput.QualityOfWork), Label: "Quality of work", rating => rating.QualityOfWork),
+        (Key: nameof(PeerRatingInput.Reliability), Label: "Reliability and meeting deadlines", rating => rating.Reliability),
+        (Key: nameof(PeerRatingInput.Teamwork), Label: "Communication and teamwork", rating => rating.Teamwork),
+        (Key: nameof(PeerRatingInput.Participation), Label: "Effort and participation", rating => rating.Participation)
     };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/task-deliverables.css" asp-append-version="true" />
 }
 
 <header class="dashboard-header">
@@ -40,75 +44,92 @@
 }
 else if (Model.IsOpen)
 {
-    @if (Model.CanClose)
+    @if (Model.CanManage)
     {
-        <form asp-action="Close" asp-route-projectId="@Model.ProjectId" method="post" class="mb-3">
-            <button type="submit" class="btn btn-outline-secondary" aria-describedby="close-help">Close evaluation</button>
-            <p id="close-help" class="form-text">Closing ends submissions and releases eligible averages.</p>
-        </form>
+        <div class="mb-3">
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Model.CanClose)"
+                    aria-describedby="close-help" aria-haspopup="dialog" data-close-evaluation>Close evaluation</button>
+            <p id="close-help" class="form-text">
+                @Model.SubmittedCount of @Model.MemberCount members have submitted.
+                @(Model.CanClose ? "Closing publishes the averages." : "Everyone, including the leader, must submit before you can close.")
+            </p>
+        </div>
+        @if (Model.CanClose)
+        {
+            <dialog id="close-evaluation" class="task-workflow-dialog" aria-labelledby="close-title" aria-describedby="close-description">
+                <form asp-action="Close" asp-route-projectId="@Model.ProjectId" method="post">
+                    <h2 id="close-title">Close peer evaluation?</h2>
+                    <p class="task-workflow-dialog-task">@Model.ProjectTitle</p>
+                    <p id="close-description">Everyone has submitted. Closing publishes the average scores and permanently locks ratings, comments, tasks and deliverables. Only saved changes will count.</p>
+                    <div class="task-workflow-dialog-actions">
+                        <button type="submit" formmethod="dialog" class="btn btn-outline-secondary" autofocus>Cancel</button>
+                        <button type="submit" name="confirmed" value="true" class="btn btn-primary">Close evaluation</button>
+                    </div>
+                </form>
+            </dialog>
+        }
     }
-
-    @if (Model.HasSubmitted)
-    {
-        <p>Your evaluation is submitted. Results will appear after the evaluation closes.</p>
-    }
-    else
-    {
-        <form asp-action="Submit" asp-route-projectId="@Model.ProjectId" method="post"
-              class="workspace-feature-grid evaluation-grid" data-evaluation-form>
-            <section class="dashboard-card" data-evaluation-navigation hidden>
-                <h2 class="mb-2">Teammates to rate</h2>
-                <div class="evaluation-targets">
-                    @for (var index = 0; index < Model.Targets.Count; index++)
-                    {
-                        <button type="button" data-evaluation-target="@index" aria-controls="evaluation-target-@index">
-                            <span>@Model.Targets[index].Name</span>
-                            <small data-evaluation-target-status></small>
-                        </button>
-                    }
-                </div>
-            </section>
-            <div class="dashboard-card">
-                <p class="text-body-secondary">Rate every teammate once. 1 is lowest and 5 is highest. Comments are shared with their recipient after closing. In small teams, recipients may infer who wrote a comment.</p>
+    <p>@(Model.HasSubmitted ? "Submitted. You can edit your scores and comments until the leader closes the evaluation." : "You can edit your answers after submitting until the leader closes the evaluation.")</p>
+    <form asp-action="Submit" asp-route-projectId="@Model.ProjectId" method="post"
+          class="workspace-feature-grid evaluation-grid" data-evaluation-form>
+        <section class="dashboard-card" data-evaluation-navigation hidden>
+            <h2 class="mb-2">Teammates to rate</h2>
+            <div class="evaluation-targets">
                 @for (var index = 0; index < Model.Targets.Count; index++)
                 {
-                    var target = Model.Targets[index];
-                    <section id="evaluation-target-@index" data-evaluation-panel aria-labelledby="teammate-@index">
-                        <h2 id="teammate-@index" class="mb-2">@target.Name</h2>
-                        <input type="hidden" name="Ratings[@index].MemberId" value="@target.MemberId" />
-                        @foreach (var criterion in criteria)
-                        {
-                            <fieldset class="evaluation-criterion">
-                                <legend>@criterion.Label</legend>
-                                <div class="evaluation-scores">
-                                    @for (var value = 1; value <= 5; value++)
-                                    {
-                                        var id = $"rating-{index}-{criterion.Key}-{value}";
-                                        <input id="@id" name="Ratings[@index].@criterion.Key" value="@value"
-                                               type="radio" class="btn-check" required />
-                                        <label for="@id">@value</label>
-                                    }
-                                </div>
-                            </fieldset>
-                        }
-                        <label for="comment-@index" class="form-label mt-2">Comment (optional)</label>
-                        <textarea id="comment-@index" name="Ratings[@index].Comment" maxlength="1000" rows="2"
-                                  class="form-control" placeholder="What should this teammate keep doing or improve?"></textarea>
-                    </section>
+                    <button type="button" data-evaluation-target="@index" aria-controls="evaluation-target-@index">
+                        <span>@Model.Targets[index].Name</span>
+                        <small data-evaluation-target-status></small>
+                    </button>
                 }
-                <div class="project-actions justify-content-end mt-3">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-evaluation-next hidden>Next teammate</button>
-                    <button type="submit" class="btn btn-sm btn-primary">Submit evaluation</button>
-                </div>
             </div>
-        </form>
-    }
+        </section>
+        <div class="dashboard-card">
+            <p class="text-body-secondary">Rate every teammate once. 1 is lowest and 5 is highest. Comments are shared with their recipient after closing. In small teams, recipients may infer who wrote a comment.</p>
+            @for (var index = 0; index < Model.Targets.Count; index++)
+            {
+                var target = Model.Targets[index];
+                <section id="evaluation-target-@index" data-evaluation-panel aria-labelledby="teammate-@index">
+                    <h2 id="teammate-@index" class="mb-2">@target.Name</h2>
+                    <input type="hidden" name="Ratings[@index].MemberId" value="@target.MemberId" />
+                    @foreach (var criterion in criteria)
+                    {
+                        <fieldset class="evaluation-criterion">
+                            <legend>@criterion.Label</legend>
+                            <div class="evaluation-scores">
+                                @for (var value = 1; value <= 5; value++)
+                                {
+                                    var id = $"rating-{index}-{criterion.Key}-{value}";
+                                    <input id="@id" name="Ratings[@index].@criterion.Key" value="@value"
+                                           type="radio" class="btn-check" checked="@(target.Saved is not null && criterion.Score(target.Saved) == value)" required />
+                                    <label for="@id">@value</label>
+                                }
+                            </div>
+                        </fieldset>
+                    }
+                    <label for="comment-@index" class="form-label mt-2">Comment (optional)</label>
+                    <textarea id="comment-@index" name="Ratings[@index].Comment" maxlength="1000" rows="2"
+                              class="form-control" placeholder="What should this teammate keep doing or improve?">@(target.Saved?.Comment)</textarea>
+                </section>
+            }
+            <div class="project-actions justify-content-end mt-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-evaluation-next hidden>Next teammate</button>
+                <button type="submit" class="btn btn-sm btn-primary">@(Model.HasSubmitted ? "Save changes" : "Submit evaluation")</button>
+            </div>
+        </div>
+    </form>
 }
 else
 {
     <section class="dashboard-card">
     <h2 class="mb-2">Average ratings</h2>
-    <p>Averages appear after a teammate receives @Model.MinimumRatings @(Model.MinimumRatings == 1 ? "rating" : "ratings").</p>
+    <p>Peer evaluation is closed. Tasks and deliverables are read-only.</p>
+    @if (Model.CanManage)
+    {
+        <a class="btn btn-primary mb-3" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId"
+           asp-fragment="manage-heading">Go to project to mark completed</a>
+    }
+    <p>Overall average gives equal weight to all four criteria. Scores are out of 5.</p>
         <p>Rater names are hidden. In small teams, scores or comments may still reveal who submitted them.</p>
     @if (Model.Averages.Count == 0)
     {
@@ -125,6 +146,7 @@ else
                         {
                             <th scope="col">@criterion.Label</th>
                         }
+                        <th scope="col">Overall average</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -136,6 +158,7 @@ else
                             <td>@score.Reliability.ToString("0.00")</td>
                             <td>@score.Teamwork.ToString("0.00")</td>
                             <td>@score.Participation.ToString("0.00")</td>
+                            <td><strong>@score.Overall.ToString("0.00")</strong></td>
                         </tr>
                     }
                 </tbody>

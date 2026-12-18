@@ -45,7 +45,7 @@ public class TasksController(
             return NotFound();
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return Respond(projectId, TaskResult.ReadOnly, string.Empty);
         }
@@ -145,7 +145,7 @@ public class TasksController(
             {
                 return NotFound();
             }
-            if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+            if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
             {
                 return Respond(projectId, TaskResult.ReadOnly, string.Empty, id);
             }
@@ -200,7 +200,7 @@ public class TasksController(
         {
             return NotFound();
         }
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return Respond(projectId, TaskResult.ReadOnly, string.Empty, id);
         }
@@ -247,7 +247,7 @@ public class TasksController(
             return NotFound();
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return Respond(projectId, TaskResult.ReadOnly, string.Empty, id);
         }
@@ -376,13 +376,14 @@ public class TasksController(
             ReturnedForRevisionAt = item.Task.ReturnedForRevisionAt?.ToOffset(ProjectTaskService.DeadlineOffset)
         }).ToArray();
 
-        if (actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(actor.Project))
+        var readOnly = await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct);
+        if (actor.IsLeader && !readOnly)
         {
             await LoadFormAsync(actor, null, ct);
         }
 
         return new TaskWorkspace(projectId, actor.Project.Title, actor.IsLeader,
-            ProjectWorkspaceService.IsReadOnly(actor.Project), DateTimeOffset.UtcNow, rows)
+            readOnly, DateTimeOffset.UtcNow, rows)
         {
             ExpandedTaskId = rows.Any(task => task.Id == openTask) ? openTask : null,
             DeliverableInput = deliverableInput
@@ -437,7 +438,7 @@ public class TasksController(
         TempData["TaskNotice"] = result switch
         {
             TaskResult.Success => message,
-            TaskResult.ReadOnly => "This project is read-only.",
+            TaskResult.ReadOnly => "Tasks and deliverables are read-only.",
             _ => "This action is unavailable for the task's current status."
         };
         return RedirectToTask(projectId, openTask);

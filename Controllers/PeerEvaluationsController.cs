@@ -31,16 +31,24 @@ public class PeerEvaluationsController(
             item => item.ProjectId == projectId, ct);
         var readOnly = ProjectWorkspaceService.IsReadOnly(actor.Project);
         var isOpen = evaluation is { ClosedAt: null } && !readOnly;
-        var submitted = await db.PeerEvaluationSubmissions.AnyAsync(item =>
-            item.ProjectId == projectId && item.RaterMemberId == actor.Id, ct);
         var count = await members.CountAsync(ct);
-        var targets = isOpen && !submitted
+        var submittedCount = isOpen ? await db.PeerEvaluationSubmissions.CountAsync(item =>
+            item.ProjectId == projectId && item.Rater.RemovedAt == null, ct) : 0;
+        var ratings = db.PeerRatings.AsNoTracking().Where(item => item.ProjectId == projectId);
+        var saved = isOpen ? await ratings.Where(item => item.RaterMemberId == actor.Id)
+            .Select(item => new PeerRatingInput
+            {
+                MemberId = item.RatedMemberId, QualityOfWork = item.QualityOfWork, Reliability = item.Reliability,
+                Teamwork = item.Teamwork, Participation = item.Participation, Comment = item.Comment
+            }).ToDictionaryAsync(item => item.MemberId, ct) : [];
+        var targets = isOpen
             ? await members.Where(item => item.Id != actor.Id).OrderBy(item => item.User.FullName)
-                .ThenBy(item => item.Id).Select(item => new PeerRatingTarget(item.Id, item.User.FullName)).ToArrayAsync(ct)
+                .ThenBy(item => item.Id).Select(item => new PeerRatingTarget(item.Id, item.User.FullName, null)).ToArrayAsync(ct)
             : [];
+        foreach (var (index, target) in targets.Index())
+            targets[index] = target with { Saved = saved.GetValueOrDefault(target.MemberId) };
 
         var isClosed = evaluation?.ClosedAt is not null;
-        var ratings = db.PeerRatings.AsNoTracking().Where(item => item.ProjectId == projectId);
         var minimum = PeerEvaluationService.MinimumRatingsToPublish;
         if (isClosed)
         {
@@ -69,7 +77,7 @@ public class PeerEvaluationsController(
 
         return View(new PeerEvaluationWorkspace(projectId, actor.Project.Title,
             actor.IsLeader && !readOnly && evaluation is null && count >= 2,
-            actor.IsLeader && isOpen, isOpen, submitted, evaluation is not null, count, targets, averages, minimum, receivedComments));
+            actor.IsLeader && !readOnly, isOpen, saved.Count > 0, evaluation is not null, count, submittedCount, targets, averages, minimum, receivedComments));
     }
 
     [HttpPost]
@@ -77,7 +85,8 @@ public class PeerEvaluationsController(
         Respond(projectId, await evaluations.SetOpenAsync(projectId, UserId, open: true, ct), "Peer evaluation opened.");
 
     [HttpPost]
-    public async Task<IActionResult> Close(int projectId, CancellationToken ct) =>
+    public async Task<IActionResult> Close(int projectId, CancellationToken ct, [FromForm] bool confirmed = false) =>
+        !confirmed ? BadRequest() :
         Respond(projectId, await evaluations.SetOpenAsync(projectId, UserId, open: false, ct), "Peer evaluation closed.");
 
     [HttpPost]
@@ -89,7 +98,7 @@ public class PeerEvaluationsController(
         }
 
         return Respond(projectId, await evaluations.SubmitAsync(projectId, UserId, input.Ratings, ct),
-            "Peer evaluation submitted.");
+            "Your evaluation has been saved.");
     }
 
     private IActionResult Respond(int projectId, EvaluationResult result, string message)
@@ -102,7 +111,7 @@ public class PeerEvaluationsController(
         TempData["EvaluationNotice"] = result switch
         {
             EvaluationResult.Success => message,
-            EvaluationResult.AlreadySubmitted => "Your evaluation has already been submitted.",
+            EvaluationResult.Incomplete => "Every active member must submit before you can close the evaluation.",
             EvaluationResult.NotEnoughMembers => "At least two active members are required.",
             EvaluationResult.InvalidTeam => "Rate every teammate once, using a score of 1 to 5 for each criterion and comments up to 1,000 characters.",
             _ => "This evaluation action is unavailable."

@@ -712,11 +712,25 @@ public sealed class GroupWorkspaceIntegrationTests
     }
 
     [Test]
+    public async Task CreateProjectAsync_RejectsYesterdayAndAcceptsToday()
+    {
+        var group = await SeedGroupAsync();
+        var input = ProjectInput(group.Id);
+        input.TargetEndDate = CreateProjectInput.Today;
+        input.StartDate = CreateProjectInput.Today.AddDays(-1);
+        var past = await CreateProjectAsync(input, group.Creator.Id);
+        Assert.That(past.Status, Is.EqualTo(GroupStatus.InvalidInput));
+        input.StartDate = input.TargetEndDate;
+        var today = await CreateProjectAsync(input, group.Creator.Id);
+        Assert.That(today.Succeeded, Is.True, today.Message);
+    }
+
+    [Test]
     public async Task ArchiveAndRestore_RequiresAllProjectsClosedAndNeverReopensThem()
     {
         // Arrange
         var group = await SeedGroupAsync();
-        var existing = await SeedProjectAsync(group);
+        var existing = await SeedProjectAsync(group, [group.Creator]);
         var another = await SeedProjectAsync(group);
 
         // Act
@@ -759,6 +773,9 @@ public sealed class GroupWorkspaceIntegrationTests
         var recipient = await CreateUserAsync();
         var invitation = await InviteAsync(invitedProject.Id, group.Creator, recipient, includeGroup);
         Assert.That(invitation.Result, Is.EqualTo(WorkspaceResult.Success));
+        var allowedByProjectLink = await WithDbAsync(db => new ProjectWorkspaceService(db)
+            .IsProjectOnlyInvitationAsync(invitation.Code, CancellationToken.None));
+        Assert.That(allowedByProjectLink, Is.EqualTo(!includeGroup));
         var preview = await WithDbAsync(db => new ProjectWorkspaceService(db).PreviewAsync(
             invitation.Code, recipient.Id, recipient.Email, CancellationToken.None));
 
@@ -1383,6 +1400,211 @@ public sealed class GroupWorkspaceIntegrationTests
         await action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
     }
 
+    [Test]
+    public async Task GroupInvite_BeforeFirstProject_IsRecipientBoundAndSingleUse()
+    {
+        // Arrange
+        var group = await SeedGroupAsync();
+        var guest = await CreateUserAsync();
+        var sent = await SendGroupInviteAsync(group, guest);
+        var duplicate = await SendGroupInviteAsync(group, guest);
+        var invitations = await WithDbAsync(db => new GroupWorkspaceService(db)
+            .GetInvitationsAsync(guest.Id, CancellationToken.None));
+        var otherInbox = await WithDbAsync(db => new GroupWorkspaceService(db)
+            .GetInvitationsAsync(group.Creator.Id, CancellationToken.None));
+        var invite = invitations.Single();
+
+        // Act
+        var wrongUser = await RespondToGroupAsync(invite.Id, group.Creator.Id);
+        var accepted = await RespondToGroupAsync(invite.Id, guest.Id);
+        var replay = await RespondToGroupAsync(invite.Id, guest.Id);
+
+        // Assert
+        Assert.That(sent.Result.Succeeded, Is.True);
+        Assert.That(otherInbox, Is.Empty);
+        Assert.That(sent.Email, Is.EqualTo(guest.Email));
+        Assert.That(duplicate.Result.Succeeded, Is.False);
+        Assert.That(wrongUser.Status, Is.EqualTo(GroupStatus.NotFound));
+        Assert.That(accepted.Succeeded, Is.True);
+        Assert.That(replay.Status, Is.EqualTo(GroupStatus.NotFound));
+        Assert.That(await WithDbAsync(db => db.GroupMembers.AnyAsync(m => m.GroupId == group.Id
+            && m.UserId == guest.Id && m.RemovedAt == null && !m.IsManager)), Is.True);
+        Assert.That(await WithDbAsync(db => db.Projects.AnyAsync(p => p.ProjectGroupId == group.Id)), Is.False);
+    }
+
+    [Test]
+    public async Task GroupInvite_AfterDecline_OnlyTheNewInvitationCanBeAccepted()
+    {
+        var group = await SeedGroupAsync();
+        var guest = await CreateUserAsync();
+        async Task<int> SendAndReadAsync()
+        {
+            var sent = await SendGroupInviteAsync(group, guest);
+            Assert.That(sent.Result.Succeeded, Is.True, sent.Result.Message);
+            var inbox = await WithDbAsync(db => new GroupWorkspaceService(db)
+                .GetInvitationsAsync(guest.Id, CancellationToken.None));
+            return inbox.Single().Id;
+        }
+
+        var first = await SendAndReadAsync();
+        Assert.That((await RespondToGroupAsync(first, guest.Id, accept: false)).Succeeded, Is.True);
+        var second = await SendAndReadAsync();
+
+        Assert.That(second, Is.Not.EqualTo(first));
+        Assert.That((await RespondToGroupAsync(first, guest.Id)).Status, Is.EqualTo(GroupStatus.NotFound));
+        Assert.That((await RespondToGroupAsync(second, guest.Id)).Succeeded, Is.True);
+        Assert.That(await WithDbAsync(db => db.GroupMembers.AnyAsync(m =>
+            m.GroupId == group.Id && m.UserId == guest.Id && m.RemovedAt == null)), Is.True);
+    }
+
+    [TestCase("decline")]
+    [TestCase("archive")]
+    [TestCase("transfer")]
+    [TestCase("delete")]
+    [TestCase("expire")]
+    public async Task GroupInvite_InvalidatedInvitationDoesNotGrantAccess(string action)
+    {
+        // Arrange
+        var group = await SeedGroupAsync();
+        var guest = await CreateUserAsync();
+        var sent = await SendGroupInviteAsync(group, guest);
+        Assert.That(sent.Result.Succeeded, Is.True);
+        var id = await WithDbAsync(db => db.GroupInvitations.Where(i => i.RecipientId == guest.Id)
+            .Select(i => i.Id).SingleAsync());
+
+        // Act
+        switch (action)
+        {
+            case "decline":
+                Assert.That((await RespondToGroupAsync(id, guest.Id, false)).Succeeded, Is.True);
+                break;
+            case "archive":
+                await WithDbAsync(db => new GroupWorkspaceService(db).SetArchivedAsync(group.Id, true, group.Creator.Id));
+                await WithDbAsync(db => new GroupWorkspaceService(db).SetArchivedAsync(group.Id, false, group.Creator.Id));
+                break;
+            case "transfer":
+                await WithDbAsync(db => new GroupWorkspaceService(db)
+                    .TransferManagementAsync(group.Id, group.Members[1].Id, group.Creator.Id));
+                break;
+            case "delete":
+                var deletion = await DeletionService().DeleteAsync(guest.Id, new(true, null));
+                Assert.That(deletion.Status, Is.EqualTo(AccountDeletionStatus.Succeeded));
+                break;
+            case "expire":
+                await WithDbAsync(db => db.GroupInvitations.Where(i => i.Id == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresAt, DateTimeOffset.UtcNow.AddDays(-1))));
+                Assert.That((await SendGroupInviteAsync(group, guest)).Result.Succeeded, Is.True);
+                break;
+        }
+        var stale = await RespondToGroupAsync(id, guest.Id);
+
+        // Assert
+        Assert.That(stale.Status, Is.EqualTo(GroupStatus.NotFound));
+        Assert.That(await WithDbAsync(db => db.GroupMembers.AnyAsync(m => m.GroupId == group.Id && m.UserId == guest.Id)), Is.False);
+        var inbox = await WithDbAsync(db => new GroupWorkspaceService(db)
+            .GetInvitationsAsync(guest.Id, CancellationToken.None));
+        Assert.That(inbox.Any(i => i.Id == id), Is.False);
+        Assert.That(inbox.Count, Is.EqualTo(action == "expire" ? 1 : 0));
+    }
+
+    [Test]
+    public async Task GroupInvite_RequiresActiveManagerAndDoesNotJoinExistingProjects()
+    {
+        // Arrange
+        var group = await SeedGroupAsync();
+        var project = await SeedProjectAsync(group);
+        var guest = await CreateUserAsync();
+
+        // Act
+        var denied = await WithDbAsync(db => new GroupWorkspaceService(db)
+            .InviteAsync(group.Id, group.Members[1].Id, guest.Email.ToUpperInvariant()));
+        var sent = await SendGroupInviteAsync(group, guest);
+        var id = await WithDbAsync(db => db.GroupInvitations.Where(i => i.RecipientId == guest.Id)
+            .Select(i => i.Id).SingleAsync());
+        var joined = await RespondToGroupAsync(id, guest.Id);
+        var future = await CreateProjectAsync(ProjectInput(group.Id), group.Creator.Id);
+
+        // Assert
+        Assert.That(denied.Result.Status, Is.EqualTo(GroupStatus.Forbidden));
+        Assert.That(sent.Result.Succeeded && joined.Succeeded && future.Succeeded, Is.True);
+        var projects = await WithDbAsync(db => db.ProjectMembers.Where(m => m.UserId == guest.Id)
+            .Select(m => m.ProjectId).ToListAsync());
+        Assert.That(projects, Does.Not.Contain(project.Id));
+        Assert.That(projects, Does.Contain(future.ProjectId));
+    }
+
+    [Test]
+    public async Task AddGroupMembers_OnlyLeaderCanAddEligibleMembers_SelectionIsAtomic()
+    {
+        // Arrange
+        var group = await SeedGroupAsync(4);
+        var project = await SeedProjectAsync(group, group.Members.Take(2).ToList(), group.Members[1].Id);
+        var leader = group.Members[1].Id;
+        var first = group.Members[2].Id;
+        var second = group.Members[3].Id;
+        var outsider = await CreateUserAsync();
+
+        // Act
+        var manager = await AddMembersAsync(project.Id, group.Creator.Id, [first]);
+        var mixed = await AddMembersAsync(project.Id, leader, [first, outsider.Id]);
+        var duplicate = await AddMembersAsync(project.Id, leader, [first, first]);
+        var added = await AddMembersAsync(project.Id, leader, [first, second]);
+        var replay = await AddMembersAsync(project.Id, leader, [first]);
+
+        // Assert
+        Assert.That(manager, Is.EqualTo(WorkspaceResult.NotFound));
+        Assert.That(mixed, Is.EqualTo(WorkspaceResult.InvalidRoster));
+        Assert.That(duplicate, Is.EqualTo(WorkspaceResult.InvalidRoster));
+        Assert.That(added, Is.EqualTo(WorkspaceResult.Success));
+        Assert.That(replay, Is.EqualTo(WorkspaceResult.InvalidRoster));
+        var members = await WithDbAsync(db => db.ProjectMembers.Where(m => m.ProjectId == project.Id)
+            .Select(m => m.UserId).ToListAsync());
+        Assert.That(members, Is.EquivalentTo(group.Members.Select(m => m.Id)));
+        Assert.That(await WithDbAsync(db => db.ProjectActivities.CountAsync(a =>
+            a.ProjectId == project.Id && a.EventType == "MemberAdded" && a.Actor.UserId == leader)), Is.EqualTo(2));
+    }
+
+    [TestCase("completed", WorkspaceResult.ReadOnly)]
+    [TestCase("archived", WorkspaceResult.ReadOnly)]
+    [TestCase("evaluation", WorkspaceResult.EvaluationOpen)]
+    [TestCase("removed", WorkspaceResult.InvalidRoster)]
+    [TestCase("full", WorkspaceResult.Full)]
+    public async Task AddGroupMembers_RechecksEligibilityBeforeSaving(string change, WorkspaceResult expected)
+    {
+        // Arrange
+        var group = await SeedGroupAsync(3);
+        var roster = group.Members.Take(2).ToList();
+        if (change == "full")
+            while (roster.Count < ProjectWorkspaceService.MemberLimit) roster.Add(await CreateUserAsync());
+        var project = await SeedProjectAsync(group, change == "completed" ? [group.Creator] : roster);
+        var candidate = group.Members[2].Id;
+        if (change == "removed")
+            await WithDbAsync(db => new GroupWorkspaceService(db).RemoveMemberAsync(group.Id, candidate, group.Creator.Id));
+        if (change == "evaluation")
+            await WithDbAsync(db => new PeerEvaluationService(db, new ProjectWorkspaceService(db))
+                .SetOpenAsync(project.Id, group.Creator.Id, true, CancellationToken.None));
+        if (change is "completed" or "archived")
+            await WithDbAsync(db => new ProjectWorkspaceService(db)
+                .CloseAsync(project.Id, change == "archived", group.Creator.Id, CancellationToken.None));
+
+        // Act
+        var result = await AddMembersAsync(project.Id, group.Creator.Id, [candidate]);
+
+        // Assert
+        Assert.That(result, Is.EqualTo(expected));
+        Assert.That(await WithDbAsync(db => db.ProjectMembers.AnyAsync(m =>
+            m.ProjectId == project.Id && m.UserId == candidate)), Is.False);
+    }
+
+    private Task<(GroupOperationResult Result, string? Email)> SendGroupInviteAsync(GroupSeed group, TestUser guest) =>
+        WithDbAsync(db => new GroupWorkspaceService(db).InviteAsync(group.Id, group.Creator.Id, guest.Email.ToUpperInvariant()));
+
+    private Task<GroupOperationResult> RespondToGroupAsync(int id, string userId, bool accept = true) =>
+        WithDbAsync(db => new GroupWorkspaceService(db).RespondAsync(id, userId, accept));
+
+    private Task<WorkspaceResult> AddMembersAsync(int projectId, string leader, string[] selected) =>
+        WithDbAsync(db => new ProjectWorkspaceService(db).AddGroupMembersAsync(projectId, leader, selected));
+
     private Task<GroupOperationResult> CreateProjectAsync(CreateProjectInput input, string userId) =>
         WithDbAsync(db => new GroupWorkspaceService(db).CreateProjectAsync(input, userId));
 
@@ -1491,7 +1713,7 @@ public sealed class GroupWorkspaceIntegrationTests
         GroupId = groupId,
         Title = "New project " + Guid.NewGuid().ToString("N"),
         Description = "A new project with a snapshot of the current group roster.",
-        StartDate = new DateOnly(2026, 12, 1), TargetEndDate = new DateOnly(2099, 12, 31)
+        StartDate = CreateProjectInput.Today, TargetEndDate = CreateProjectInput.Today.AddDays(30)
     };
 
     private void RequireGeneratedDatabaseName()

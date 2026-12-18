@@ -171,11 +171,11 @@ public sealed class GroupModelTests
         var workspace = new ProjectWorkspace(project, [], IsLeader: true, MemberLimit: 12);
 
         // Act
-        var permissions = new[] { workspace.CanViewGroup, workspace.CanCreateInGroup, workspace.CanInviteToGroup };
+        var permissions = new[] { workspace.CanViewGroup, workspace.CanCreateInGroup, workspace.CanAddGroupMembers };
 
         // Assert
         Assert.That(permissions, Is.All.EqualTo(false),
-            "Project leadership alone must not grant group access or group-invitation authority.");
+            "Project leadership alone must not grant group roster access.");
     }
 
     [Test]
@@ -199,8 +199,8 @@ public sealed class GroupModelTests
         GroupId = 7,
         Title = "New project",
         Description = "A project with valid details.",
-        StartDate = new DateOnly(2026, 12, 1),
-        TargetEndDate = new DateOnly(2026, 12, 31)
+        StartDate = CreateProjectInput.Today,
+        TargetEndDate = CreateProjectInput.Today.AddDays(30)
     };
 
     private static IReadOnlyList<ValidationResult> Validate(object input)

@@ -8,6 +8,10 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
 {
     public static readonly TimeSpan DeadlineOffset = TimeSpan.FromHours(8);
 
+    internal static async Task<bool> IsReadOnlyAsync(ApplicationDbContext db, Project project, CancellationToken ct) =>
+        ProjectWorkspaceService.IsReadOnly(project) ||
+        await db.PeerEvaluations.AnyAsync(e => e.ProjectId == project.Id && e.ClosedAt != null, ct);
+
     public async Task<(TaskResult Result, string[] Emails)> SaveAsync(
         int projectId, int? taskId, string userId, EditTaskInput input, CancellationToken ct)
     {
@@ -18,7 +22,7 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
             return (TaskResult.NotFound, []);
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return (TaskResult.ReadOnly, []);
         }
@@ -134,7 +138,7 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
         }
 
         var task = await db.ProjectTasks.SingleAsync(item => item.ProjectId == projectId && item.Id == taskId, ct);
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return TaskResult.ReadOnly;
         }
@@ -175,7 +179,7 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
             return TaskResult.NotFound;
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct))
         {
             return TaskResult.ReadOnly;
         }

@@ -59,16 +59,8 @@
     </section>
 
     <div id="invitation-scope" class="alert alert-info">
-        @if (Model.IncludeGroupMembership)
-        {
-            <strong>Project and group membership</strong>
-            <p class="mb-0 mt-1">This invitation includes the project and the @Model.GroupName group roster. While you remain a group member, you will be included in future projects created in that group and can create projects with its current members. It does not open other existing projects.</p>
-        }
-        else
-        {
-            <strong>Project membership only</strong>
-            <p class="mb-0 mt-1">This invitation is for this project. It does not add you to the group's roster or open its other projects.</p>
-        }
+        <strong>Project membership only</strong>
+        <p class="mb-0 mt-1">Accepting adds you to this project only. You can respond to group invitations in My Tracks.</p>
     </div>
 
     @if (hasUnavailableAction)
@@ -90,6 +82,6 @@
     </div>
     @if (Model.CanAccept || Model.CanReject)
     {
-        <p id="invitation-choice-help" class="form-text mb-0 mt-3">@(Model.IncludeGroupMembership ? "Accept the project and group invitation." : "Accept the project invitation.") Reject to decline this invitation and make its code and link unavailable.</p>
+        <p id="invitation-choice-help" class="form-text mb-0 mt-3">Rejecting this invitation leaves your memberships unchanged.</p>
     }
 </section>

@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1332,14 +1331,17 @@ public sealed class TaskDeliverableIntegrationTests
         var seed = await SeedAsync();
         await using var scope = NewScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var evaluation = new PeerEvaluationService(db, new ProjectWorkspaceService(db));
+        await evaluation.SetOpenAsync(seed.ProjectId, seed.LeaderUserId, true, CancellationToken.None);
+        await SubmitAllAsync(seed, evaluation);
+        await evaluation.SetOpenAsync(seed.ProjectId, seed.LeaderUserId, false, CancellationToken.None);
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var context = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, leader ? seed.LeaderUserId : seed.MemberUserId)], "TestAuthentication"))
         };
-        var controller = new ProjectsController(db, users, new ProjectWorkspaceService(db), new NoEmailSender(),
-            new ConfigurationBuilder().Build(), new TestWebEnvironment(uploadRoot), NullLogger<ProjectsController>.Instance)
+        var controller = new ProjectsController(db, users, new ProjectWorkspaceService(db))
         {
             ControllerContext = new ControllerContext { HttpContext = context },
             TempData = new TempDataDictionary(context, new MemoryTempDataProvider())
@@ -1356,6 +1358,87 @@ public sealed class TaskDeliverableIntegrationTests
         Assert.That(events, Is.EqualTo(shouldComplete ? 1 : 0));
     }
 
+    private static PeerRatingInput[] RatingsFor(Scenario seed, int rater, int quality = 4) =>
+        new[] { seed.LeaderId, seed.MemberId, seed.CoMemberId }.Where(id => id != rater)
+            .Select(id => new PeerRatingInput
+            {
+                MemberId = id, QualityOfWork = quality, Reliability = 5, Teamwork = 3, Participation = 4,
+                Comment = $"Quality {quality}"
+            }).ToArray();
+
+    private static async Task SubmitAllAsync(Scenario seed, PeerEvaluationService service)
+    {
+        foreach (var (user, member) in new[] { (seed.LeaderUserId, seed.LeaderId),
+            (seed.MemberUserId, seed.MemberId), (seed.CoMemberUserId, seed.CoMemberId) })
+        {
+            Assert.That(await service.SubmitAsync(seed.ProjectId, user, RatingsFor(seed, member), CancellationToken.None),
+                Is.EqualTo(EvaluationResult.Success));
+        }
+    }
+
+    [Test]
+    public async Task PeerEvaluation_EditableUntilLeaderConfirmsAfterEveryoneSubmits()
+    {
+        var seed = await SeedAsync();
+        await using var scope = NewScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, seed.LeaderUserId)], "TestAuthentication"))
+        };
+        var projects = new ProjectWorkspaceService(db);
+        var service = new PeerEvaluationService(db, projects);
+        var controller = new PeerEvaluationsController(db, users, service)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+            TempData = new TempDataDictionary(context, new MemoryTempDataProvider())
+        };
+        var id = seed.ProjectId;
+        var ct = CancellationToken.None;
+        async Task<PeerEvaluationWorkspace> ReadAsync()
+        {
+            db.ChangeTracker.Clear();
+            return (PeerEvaluationWorkspace)((ViewResult)await controller.Index(id, ct)).Model!;
+        }
+
+        Assert.That(await projects.CloseAsync(id, false, seed.LeaderUserId, ct), Is.EqualTo(WorkspaceResult.EvaluationRequired));
+        Assert.That(await service.SetOpenAsync(id, seed.LeaderUserId, true, ct), Is.EqualTo(EvaluationResult.Success));
+        Assert.That(await service.SetOpenAsync(id, seed.LeaderUserId, false, ct), Is.EqualTo(EvaluationResult.Incomplete));
+        foreach (var archive in new[] { true, false })
+            Assert.That(await projects.CloseAsync(id, archive, seed.LeaderUserId, ct), Is.EqualTo(WorkspaceResult.EvaluationOpen));
+
+        await SubmitAllAsync(seed, service);
+        Assert.That(await service.SetOpenAsync(id, seed.MemberUserId, false, ct), Is.EqualTo(EvaluationResult.NotFound));
+        Assert.That(await controller.Close(id, ct), Is.TypeOf<BadRequestResult>());
+        Assert.That(await service.SubmitAsync(id, seed.LeaderUserId, RatingsFor(seed, seed.LeaderId, 2), ct),
+            Is.EqualTo(EvaluationResult.Success));
+        var open = await ReadAsync();
+        Assert.That(open.CanClose, Is.True);
+        Assert.That(open.SubmittedCount, Is.EqualTo(3));
+        Assert.That(open.Averages, Is.Empty);
+        Assert.That(open.Targets.All(t => t.Saved is { QualityOfWork: 2, Comment: "Quality 2" }), Is.True);
+
+        await controller.Close(id, ct, confirmed: true);
+        var closed = await ReadAsync();
+        Assert.That(closed.IsOpen, Is.False);
+        Assert.That(closed.CanManage, Is.True);
+        var before = await ReadStateAsync(seed);
+        var tasks = new ProjectTaskService(db, projects);
+        foreach (var taskId in new int?[] { null, seed.TaskId })
+            Assert.That((await tasks.SaveAsync(id, taskId, seed.LeaderUserId, new EditTaskInput(), ct)).Result,
+                Is.EqualTo(TaskResult.ReadOnly));
+        Assert.That(await tasks.UpdateStatusAsync(id, seed.TaskId, seed.MemberUserId, ProjectTaskStatus.InProgress, ct),
+            Is.EqualTo(TaskResult.ReadOnly));
+        Assert.That(await tasks.ReviewAsync(id, seed.TaskId, seed.LeaderUserId, true, ct), Is.EqualTo(TaskResult.ReadOnly));
+        Assert.That(await SubmitAsync(seed, seed.MemberUserId, LinkInput(seed.TaskId)), Is.EqualTo(SubmissionResult.ReadOnly));
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+        Assert.That(closed.Averages.Select(a => a.Overall), Is.EquivalentTo(new[] { 4m, 3.75m, 3.75m }));
+        Assert.That(await service.SubmitAsync(id, seed.LeaderUserId, RatingsFor(seed, seed.LeaderId), ct),
+            Is.EqualTo(EvaluationResult.Unavailable));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task ProjectArchive_RoundTrip_PreservesCompletionEvaluationAndEvidence(bool completed)
@@ -1368,11 +1451,8 @@ public sealed class TaskDeliverableIntegrationTests
             var evaluations = new PeerEvaluationService(db, new ProjectWorkspaceService(db));
             Assert.That(await evaluations.SetOpenAsync(seed.ProjectId, seed.LeaderUserId, true, CancellationToken.None),
                 Is.EqualTo(EvaluationResult.Success));
-            var ratings = new[] { seed.MemberId, seed.CoMemberId }.Select(id => new PeerRatingInput
-            {
-                MemberId = id, QualityOfWork = 4, Reliability = 5, Teamwork = 3, Participation = 4
-            }).ToList();
-            Assert.That(await evaluations.SubmitAsync(seed.ProjectId, seed.LeaderUserId, ratings, CancellationToken.None),
+            await SubmitAllAsync(seed, evaluations);
+            Assert.That(await evaluations.SetOpenAsync(seed.ProjectId, seed.LeaderUserId, false, CancellationToken.None),
                 Is.EqualTo(EvaluationResult.Success));
         });
         if (completed)
@@ -1412,11 +1492,11 @@ public sealed class TaskDeliverableIntegrationTests
                 Assert.That(new ProjectWorkspace(project, [], true, 12).IsReadOnly, Is.EqualTo(completed));
                 Assert.That(closedAt, Is.Not.Null);
                 Assert.That(evaluation.ClosedAt, Is.EqualTo(closedAt));
-                Assert.That(ratings, Is.EqualTo(2));
+                Assert.That(ratings, Is.EqualTo(6));
                 Assert.That(members, Is.EquivalentTo(new[] { seed.LeaderId, seed.MemberId, seed.CoMemberId }));
                 Assert.That(evidence.ProjectTaskId, Is.EqualTo(seed.TaskId));
                 Assert.That(evidence.SubmittedByMemberId, Is.EqualTo(seed.MemberId));
-                var expected = before with { ActivityCount = before.ActivityCount + (completed ? 2 : 3) };
+                var expected = before with { ActivityCount = before.ActivityCount + 2 };
                 Assert.That(after, Is.EqualTo(expected));
                 Assert.That(history.Where(a => a.EventType is "ProjectArchived" or "ProjectUnarchived")
                     .Select(a => (a.EventType, a.ActorMemberId)), Is.EqualTo(new[]

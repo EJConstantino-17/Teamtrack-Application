@@ -10,6 +10,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 {
     public DbSet<ProjectGroup> ProjectGroups => Set<ProjectGroup>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
+    public DbSet<GroupInvitation> GroupInvitations => Set<GroupInvitation>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<ProjectInvitation> ProjectInvitations => Set<ProjectInvitation>();
@@ -42,6 +43,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             member.HasOne(item => item.Group).WithMany().HasForeignKey(item => item.GroupId);
             member.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId);
         });
+
+        modelBuilder.Entity<GroupInvitation>()
+            .HasIndex(item => new { item.InvitedById, item.RecipientId }).IsUnique();
 
         modelBuilder.Entity<ApplicationUser>()
             .HasIndex(user => user.NormalizedEmail)

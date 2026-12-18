@@ -1,8 +1,5 @@
-using System.Net.Mail;
-using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TeamTrack.Data;
@@ -17,10 +14,6 @@ public class ProjectsController(
     ApplicationDbContext db,
     UserManager<ApplicationUser> users,
     ProjectWorkspaceService workspaces,
-    IEmailSender emailSender,
-    IConfiguration configuration,
-    IWebHostEnvironment environment,
-    ILogger<ProjectsController> logger,
     GroupWorkspaceService? groups = null) : Controller
 {
     private string UserId => users.GetUserId(User)!;
@@ -31,37 +24,14 @@ public class ProjectsController(
     public async Task<IActionResult> Index(CancellationToken ct, int? groupId = null)
     {
         var user = await users.GetUserAsync(User);
-        return user is null ? Challenge() : View(await BuildIndexModelAsync(user.Id, ct, groupId: groupId));
-    }
-
-    [HttpPost]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> ReviewInvitationCode(string? invitationCode, CancellationToken ct)
-    {
-        var user = await users.GetUserAsync(User);
-        if (user is null)
+        if (user is null) return Challenge();
+        return View(new MyProjectsViewModel
         {
-            return Challenge();
-        }
-
-        if (InvitationCodeParser.TryParse(invitationCode, out var code))
-        {
-            // Extract the secret code; never navigate to a pasted URL's host.
-            return RedirectToAction(nameof(Join), new { code });
-        }
-
-        var displayValue = invitationCode is { Length: > InvitationCodeParser.MaximumInputLength }
-            ? invitationCode[..InvitationCodeParser.MaximumInputLength] : invitationCode;
-        ModelState.SetModelValue(nameof(MyProjectsViewModel.InvitationCode), displayValue, displayValue);
-        ModelState.AddModelError(nameof(MyProjectsViewModel.InvitationCode),
-            "Paste the full invitation code or a valid TeamTrack invitation link from your project leader.");
-        return View(nameof(Index), await BuildIndexModelAsync(user.Id, ct, displayValue));
+            Groups = await groupWorkspaces.GetTracksAsync(user.Id, ct),
+            GroupInvitations = await groupWorkspaces.GetInvitationsAsync(user.Id, ct),
+            ExpandedGroupId = groupId
+        });
     }
-
-    private async Task<MyProjectsViewModel> BuildIndexModelAsync(
-        string userId, CancellationToken ct, string? invitationCode = null, int? groupId = null) =>
-        new() { Groups = await groupWorkspaces.GetTracksAsync(userId, ct),
-            InvitationCode = invitationCode, ExpandedGroupId = groupId };
 
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -131,95 +101,32 @@ public class ProjectsController(
             .OrderByDescending(member => member.IsLeader).ThenBy(member => member.User.FullName)
             .Select(member => new ProjectMemberListItem(member.Id, member.User.FullName, member.IsLeader))
             .ToListAsync(ct);
-        var group = (await groupWorkspaces.GetChoicesAsync(UserId, ct))
-            .SingleOrDefault(choice => choice.Id == membership.Project.ProjectGroupId);
+        var group = (await groupWorkspaces.GetDetailsAsync(membership.Project.ProjectGroupId, UserId, ct))?.Group;
+        var canAdd = membership.IsLeader && membership.Project.ArchivedAt is null && membership.Project.CompletedAt is null
+            && group is { IsArchived: false, NeedsRosterReview: false };
+        var evaluation = await db.PeerEvaluations.AsNoTracking().SingleOrDefaultAsync(e => e.ProjectId == id, ct);
+        var evaluationOpen = evaluation is { ClosedAt: null };
+        var available = canAdd && !evaluationOpen && members.Count < ProjectWorkspaceService.MemberLimit
+            ? await workspaces.GetAvailableMembersAsync(id, membership.Project.ProjectGroupId, ct) : [];
         return View(new ProjectWorkspace(membership.Project, members, membership.IsLeader,
             ProjectWorkspaceService.MemberLimit)
         {
             CanViewGroup = group is not null,
             CanCreateInGroup = group?.CanCreate == true,
-            CanInviteToGroup = membership.IsLeader && group is { IsManager: true, IsArchived: false, NeedsRosterReview: false }
+            CanAddGroupMembers = canAdd,
+            EvaluationOpen = evaluationOpen,
+            EvaluationClosed = evaluation?.ClosedAt is not null,
+            AvailableMembers = available
         });
     }
 
     [HttpPost]
-    public async Task<IActionResult> Invite(
-        int id, string? recipient, CancellationToken ct, bool includeGroupMembership = false)
+    public async Task<IActionResult> AddMembers(int id, List<string>? memberUserIds, CancellationToken ct)
     {
-        if (!await db.ProjectMembers.AnyAsync(member => member.ProjectId == id && member.UserId == UserId
-            && member.RemovedAt == null && member.IsLeader, ct))
-        {
-            return NotFound();
-        }
-        if (!ModelState.IsValid)
-        {
-            return Notice(id, "Review the invitation options and try again.");
-        }
-
-        if (string.IsNullOrWhiteSpace(recipient))
-        {
-            return Notice(id, "Enter the registered email address or username of the teammate you want to invite.");
-        }
-
-        if (recipient.Length > 256)
-        {
-            return Notice(id, "Enter an email address or username with no more than 256 characters.");
-        }
-
-        recipient = recipient.Trim();
-        var account = MailAddress.TryCreate(recipient, out var address) && address.Address == recipient
-            ? await users.FindByEmailAsync(recipient)
-            : await users.FindByNameAsync(recipient);
-        if (account is null || string.IsNullOrWhiteSpace(account.Email))
-        {
-            return Notice(id, "That email address or username is not registered. Ask your teammate to create a TeamTrack account first.");
-        }
-
-        var email = account.Email;
-        var (result, code) = await workspaces.InviteAsync(
-            id, UserId, email, account.Id, ct, includeGroupMembership);
-        if (result != WorkspaceResult.Success)
-        {
-            if (includeGroupMembership && result == WorkspaceResult.Full)
-            {
-                return Notice(id, "The project or group has reached its 12-member limit for this invitation. Existing members do not need another place in that same roster.");
-            }
-            if (includeGroupMembership && result == WorkspaceResult.Unavailable)
-            {
-                return Notice(id, "Group invitations require a confirmed, unarchived group and an active group manager. The recipient must still have an account. Refresh the group details and try again.");
-            }
-            if (includeGroupMembership && result == WorkspaceResult.AlreadyMember)
-            {
-                return Notice(id, "That person is already a member of both this project and its group.");
-            }
-            return WorkspaceResponse(id, result, string.Empty);
-        }
-
-        var link = BuildJoinLink(code!);
-        TempData[$"InviteLink:{id}"] = link;
-        TempData[$"InviteCode:{id}"] = code;
-
-        if (!Uri.TryCreate(link, UriKind.Absolute, out var absoluteLink)
-            || absoluteLink.Scheme is not ("https" or "http"))
-        {
-            return Notice(id, "Invitation created. Configure the app's public HTTPS address for email delivery.");
-        }
-
-        try
-        {
-            var scopeDescription = includeGroupMembership
-                ? "This invitation also joins you to the group for future projects. It does not add you to other existing projects in that group."
-                : "This invitation is for this project only.";
-            await emailSender.SendEmailAsync(email, "TeamTrack project invitation",
-                $"<p>You have been invited to join a TeamTrack project.</p><p>{scopeDescription}</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Review the invitation</a></p>");
-            return Notice(id, "Invitation email submitted for delivery.");
-        }
-        catch (Exception exception) when (exception is SmtpException or IOException
-            or UnauthorizedAccessException or InvalidOperationException or FormatException)
-        {
-            logger.LogError("Project invitation email delivery failed ({ErrorType}).", exception.GetType().Name);
-            return Notice(id, "Invitation created. Email delivery failed, so share the link directly.");
-        }
+        if (!ModelState.IsValid || memberUserIds is not { Count: > 0 }) return BadRequest();
+        var result = await workspaces.AddGroupMembersAsync(id, UserId, memberUserIds, ct);
+        return WorkspaceResponse(id, result, memberUserIds.Count == 1
+            ? "Added one project member." : $"Added {memberUserIds.Count} project members.");
     }
 
     [HttpGet]
@@ -234,9 +141,9 @@ public class ProjectsController(
         }
 
         var invitation = await workspaces.PreviewAsync(code, user.Id, user.Email, ct);
-        if (invitation is null)
+        if (invitation is null || invitation.IncludeGroupMembership)
         {
-            return InvitationNotice("This invitation code is invalid or was not sent to your account.", "warning");
+            return InvitationNotice("This invitation is no longer available to your account.", "warning");
         }
 
         ViewData["Code"] = code;
@@ -252,6 +159,11 @@ public class ProjectsController(
             return Challenge();
         }
 
+        if (!await workspaces.IsProjectOnlyInvitationAsync(code, ct))
+        {
+            return InvitationNotice("This invitation is unavailable. Check My Tracks for group invitations.", "warning");
+        }
+
         var (result, id) = await workspaces.AcceptAsync(code, user.Id, user.Email, ct);
         if (result == WorkspaceResult.Success)
         {
@@ -260,14 +172,11 @@ public class ProjectsController(
 
         if (result == WorkspaceResult.NotFound)
         {
-            return InvitationNotice("This invitation code is invalid or was not sent to your account.", "warning");
+            return InvitationNotice("This invitation is no longer available to your account.", "warning");
         }
 
         var preview = await workspaces.PreviewAsync(code, user.Id, user.Email, ct);
-        TempData["WorkspaceNotice"] = preview?.UnavailableReason
-            ?? (result == WorkspaceResult.Full && preview?.IncludeGroupMembership == true
-                ? "The project or group has reached its 12-member limit. Review the current invitation details and try again."
-                : MessageFor(result));
+        TempData["WorkspaceNotice"] = preview?.UnavailableReason ?? MessageFor(result);
         return RedirectToAction(nameof(Join), new { code });
     }
 
@@ -280,6 +189,11 @@ public class ProjectsController(
             return Challenge();
         }
 
+        if (!await workspaces.IsProjectOnlyInvitationAsync(code, ct))
+        {
+            return InvitationNotice("This invitation is unavailable. Check My Tracks for group invitations.", "warning");
+        }
+
         var result = await workspaces.RejectAsync(code, user.Id, user.Email, ct);
         if (result == WorkspaceResult.Success)
         {
@@ -288,7 +202,7 @@ public class ProjectsController(
 
         if (result == WorkspaceResult.NotFound)
         {
-            return InvitationNotice("This invitation code is invalid or was not sent to your account.", "warning");
+            return InvitationNotice("This invitation is no longer available to your account.", "warning");
         }
 
         var preview = await workspaces.PreviewAsync(code, user.Id, user.Email, ct);
@@ -324,17 +238,6 @@ public class ProjectsController(
     public async Task<IActionResult> Unarchive(int id, CancellationToken ct) =>
         WorkspaceResponse(id, await workspaces.UnarchiveAsync(id, UserId, ct), "Project unarchived.");
 
-    private string BuildJoinLink(string code)
-    {
-        var path = Url.Action(nameof(Join), new { code })!;
-        if (Uri.TryCreate(configuration["IdentityEmail:PublicBaseUrl"], UriKind.Absolute, out var origin)
-            && origin.Scheme == Uri.UriSchemeHttps)
-        {
-            return new Uri(origin, path).AbsoluteUri;
-        }
-
-        return environment.IsDevelopment() ? $"{Request.Scheme}://{Request.Host}{path}" : path;
-    }
 
     private IActionResult WorkspaceResponse(int id, WorkspaceResult result, string success) =>
         result == WorkspaceResult.NotFound ? NotFound()
@@ -360,8 +263,10 @@ public class ProjectsController(
         WorkspaceResult.AlreadyArchived => "This project is already archived.",
         WorkspaceResult.NotArchived => "This project is not archived.",
         WorkspaceResult.GroupArchived => "A group manager must restore the group before you can unarchive this project.",
+        WorkspaceResult.InvalidRoster => "Select current group members who are not already on this project.",
         WorkspaceResult.ReassignmentRequired => "Reassign this member's open tasks before removing them.",
-        WorkspaceResult.EvaluationOpen => "Membership changes are paused while peer evaluation is open.",
+        WorkspaceResult.EvaluationRequired => "Finish peer evaluation before marking this project completed.",
+        WorkspaceResult.EvaluationOpen => "Close peer evaluation before changing membership, completing or archiving the project.",
         WorkspaceResult.AlreadyMember => "That person is already a project member.",
         WorkspaceResult.RecipientNotRegistered => "That user is not registered. Enter the email address or username of an existing TeamTrack account.",
         WorkspaceResult.ProjectDeadlinePassed => "The project deadline has passed. New invitations cannot be created.",

@@ -7,7 +7,7 @@ using TeamTrack.Models;
 
 namespace TeamTrack.Services;
 
-public sealed class GroupWorkspaceService(ApplicationDbContext db)
+public sealed partial class GroupWorkspaceService(ApplicationDbContext db)
 {
     public async Task<IReadOnlyList<GroupChoice>> GetChoicesAsync(string userId, CancellationToken ct = default)
     {
@@ -302,6 +302,7 @@ public sealed class GroupWorkspaceService(ApplicationDbContext db)
 
             actor.IsManager = false;
             successor.IsManager = true;
+            await ClearGroupInvitationsAsync(id, ct);
             return new(GroupStatus.Success, "Group management transferred. Project leadership has not changed.", id);
         }, ct);
 
@@ -386,6 +387,7 @@ public sealed class GroupWorkspaceService(ApplicationDbContext db)
             group.ArchivedAt = archived ? DateTimeOffset.UtcNow : null;
             if (archived)
             {
+                await ClearGroupInvitationsAsync(id, ct);
                 var invites = await db.ProjectInvitations.Where(invitation => invitation.Project.ProjectGroupId == id
                     && invitation.IncludeGroupMembership && invitation.AcceptedAt == null && invitation.RevokedAt == null)
                     .ToListAsync(ct);
@@ -467,6 +469,7 @@ public sealed class GroupWorkspaceService(ApplicationDbContext db)
 
     private async Task RevokeGroupInvitationsAsync(int groupId, string userId, CancellationToken ct)
     {
+        await ClearGroupInvitationsAsync(groupId, ct, userId);
         var email = await db.Users.Where(user => user.Id == userId).Select(user => user.NormalizedEmail).SingleOrDefaultAsync(ct);
         var invitations = await db.ProjectInvitations.Where(invitation => invitation.Project.ProjectGroupId == groupId
             && invitation.IncludeGroupMembership && invitation.AcceptedAt == null && invitation.RevokedAt == null

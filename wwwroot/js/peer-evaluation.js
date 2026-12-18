@@ -1,3 +1,8 @@
+const closeEvaluationDialog = document.getElementById("close-evaluation");
+if (closeEvaluationDialog) {
+    document.querySelector("[data-close-evaluation]").addEventListener("click", () => closeEvaluationDialog.showModal());
+}
+
 const evaluation = document.querySelector("[data-evaluation-form]");
 
 if (evaluation) {
