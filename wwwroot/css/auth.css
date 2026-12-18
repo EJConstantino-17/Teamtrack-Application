@@ -301,3 +301,30 @@
         margin-bottom: .2rem;
     }
 }
+
+
+/* Show/Hide Password */
+.password-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-input-wrapper .form-control {
+    padding-right: 4rem;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 10px;
+    border: none;
+    background: transparent;
+    color: #3456e1;
+    font-size: .75rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    color: #2846c2;
+}
