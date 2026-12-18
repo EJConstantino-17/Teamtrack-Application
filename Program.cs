@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TeamTrack.Data;
 using TeamTrack.Models;
 using TeamTrack.Services;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,7 +39,17 @@ builder.Services.AddScoped<GroupWorkspaceService>();
 builder.Services.AddScoped<ProjectTaskService>();
 builder.Services.AddScoped<ContributionService>();
 builder.Services.AddScoped<PeerEvaluationService>();
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add(
+        new AutoValidateAntiforgeryTokenAttribute());
+});
+
+// Configure anti-forgery tokens for JavaScript requests.
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "RequestVerificationToken";
+});
 
 var app = builder.Build();
 
