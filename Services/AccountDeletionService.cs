@@ -61,11 +61,16 @@ public sealed class AccountDeletionService(
             }
 
             var lockedProjectIds = await GetProjectIdsAsync(db, snapshot, ct);
+            var lockedGroupIds = await GetGroupIdsAsync(db, snapshot, ct);
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
             var accountLock = "TeamTrack:AccountDeletion:"
                 + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(userId)));
             await LockAsync(db, accountLock, ct);
+            foreach (var id in lockedGroupIds)
+            {
+                await GroupLocks.LockAsync(db, id, ct);
+            }
             foreach (var id in lockedProjectIds)
             {
                 // Share the existing workspace lock names, always in ascending ID order.
@@ -91,7 +96,8 @@ public sealed class AccountDeletionService(
             }
 
             var currentProjectIds = await GetProjectIdsAsync(db, user, ct);
-            if (currentProjectIds.Except(lockedProjectIds).Any())
+            var currentGroupIds = await GetGroupIdsAsync(db, user, ct);
+            if (currentProjectIds.Except(lockedProjectIds).Any() || currentGroupIds.Except(lockedGroupIds).Any())
             {
                 // Membership, group ownership, or an invitation changed while locks
                 // were being acquired. Start over on a fresh request instead of using stale checks.
@@ -107,6 +113,8 @@ public sealed class AccountDeletionService(
             var members = await db.ProjectMembers.Include(item => item.Project)
                 .Where(item => item.UserId == userId).ToListAsync(ct);
             var groups = await db.ProjectGroups.Where(item => item.CreatedById == userId).ToListAsync(ct);
+            var groupMembers = await db.GroupMembers.Include(item => item.Group)
+                .Where(item => item.UserId == userId).ToListAsync(ct);
             var invitations = await PendingInvitations(db, user).ToListAsync(ct);
             var now = DateTimeOffset.UtcNow;
 
@@ -131,7 +139,16 @@ public sealed class AccountDeletionService(
                 }
             }
 
-            if (members.Count != 0 || groups.Count != 0)
+            foreach (var membership in groupMembers.Where(item => item.IsManager && item.RemovedAt is null))
+            {
+                if (!await db.GroupMembers.AnyAsync(other => other.GroupId == membership.GroupId
+                    && other.UserId != userId && other.RemovedAt == null && other.User.NormalizedUserName != null, ct))
+                {
+                    membership.Group.ArchivedAt ??= now;
+                }
+            }
+
+            if (members.Count != 0 || groups.Count != 0 || groupMembers.Count != 0)
             {
                 var historyIdentity = AccountDeletionRules.CreateHistoryIdentity();
                 // This credential-less history row deliberately bypasses registration
@@ -162,9 +179,18 @@ public sealed class AccountDeletionService(
                     member.RemovedAt ??= now;
                     member.IsLeader = false;
                 }
+
+                foreach (var membership in groupMembers)
+                {
+                    membership.User = historyIdentity;
+                    membership.UserId = historyIdentity.Id;
+                    membership.RemovedAt ??= now;
+                    membership.IsManager = false;
+                }
             }
 
-            // First move the two required domain references. Keep their member/group IDs
+            // First move required domain references, including the permanent group roster.
+            // Keep their member/group IDs
             // so deliverables, evaluations, assignments, and append-only activities survive.
             await db.SaveChangesAsync(ct);
 
@@ -217,7 +243,36 @@ public sealed class AccountDeletionService(
                         && other.Member.RemovedAt == null))))
             .ToListAsync(ct);
 
-        return AccountDeletionRules.GetBlockers(responsibilities);
+        var blockers = AccountDeletionRules.GetBlockers(responsibilities).ToList();
+        var managedGroups = await db.GroupMembers.AsNoTracking()
+            .Where(member => member.UserId == userId && member.RemovedAt == null && member.IsManager
+                && db.GroupMembers.Any(other => other.GroupId == member.GroupId && other.UserId != userId
+                    && other.RemovedAt == null && other.User.NormalizedUserName != null)
+                && !db.GroupMembers.Any(other => other.GroupId == member.GroupId && other.UserId != userId
+                    && other.RemovedAt == null && other.IsManager && other.User.NormalizedUserName != null))
+            .Select(member => new { member.GroupId, member.Group.Name }).ToListAsync(ct);
+        foreach (var group in managedGroups.OrderBy(group => group.GroupId))
+        {
+            blockers.Add(new(0, group.Name, AccountDeletionBlockerKind.TransferGroupManagement,
+                "Transfer group management to another current member before deleting your account, including for an archived group.")
+                { GroupId = group.GroupId });
+        }
+
+        var soleManagedGroupsWithActiveProjects = await db.GroupMembers.AsNoTracking()
+            .Where(member => member.UserId == userId && member.RemovedAt == null && member.IsManager
+                && !db.GroupMembers.Any(other => other.GroupId == member.GroupId && other.UserId != userId
+                    && other.RemovedAt == null && other.User.NormalizedUserName != null)
+                && db.Projects.Any(project => project.ProjectGroupId == member.GroupId
+                    && project.CompletedAt == null && project.ArchivedAt == null))
+            .Select(member => new { member.GroupId, member.Group.Name }).ToListAsync(ct);
+        foreach (var group in soleManagedGroupsWithActiveProjects.OrderBy(group => group.GroupId))
+        {
+            blockers.Add(new(0, group.Name, AccountDeletionBlockerKind.TransferGroupManagement,
+                "This group still has active projects. Ask their project leaders to complete or archive them before leaving it without a manager.")
+                { GroupId = group.GroupId });
+        }
+
+        return blockers;
     }
 
     private static IQueryable<ProjectInvitation> PendingInvitations(
@@ -236,6 +291,14 @@ public sealed class AccountDeletionService(
         db.ProjectMembers.Where(member => member.UserId == user.Id).Select(member => member.ProjectId)
             .Union(db.Projects.Where(project => project.Group.CreatedById == user.Id).Select(project => project.Id))
             .Union(PendingInvitations(db, user).Select(invitation => invitation.ProjectId))
+            .OrderBy(id => id).ToListAsync(ct);
+
+    private static Task<List<int>> GetGroupIdsAsync(
+        ApplicationDbContext db, ApplicationUser user, CancellationToken ct) =>
+        db.GroupMembers.Where(member => member.UserId == user.Id).Select(member => member.GroupId)
+            .Union(db.ProjectGroups.Where(group => group.CreatedById == user.Id).Select(group => group.Id))
+            .Union(db.ProjectMembers.Where(member => member.UserId == user.Id).Select(member => member.Project.ProjectGroupId))
+            .Union(PendingInvitations(db, user).Select(invitation => invitation.Project.ProjectGroupId))
             .OrderBy(id => id).ToListAsync(ct);
 
     private static Task<int> LockAsync(ApplicationDbContext db, string resource, CancellationToken ct) =>

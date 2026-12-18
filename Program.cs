@@ -33,6 +33,7 @@ builder.Services.Configure<IdentityEmailOptions>(builder.Configuration.GetSectio
 builder.Services.AddTransient<IEmailSender, IdentityEmailSender>();
 builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();
 builder.Services.AddScoped<ProjectWorkspaceService>();
+builder.Services.AddScoped<GroupWorkspaceService>();
 builder.Services.AddScoped<ProjectTaskService>();
 builder.Services.AddScoped<ContributionService>();
 builder.Services.AddScoped<PeerEvaluationService>();

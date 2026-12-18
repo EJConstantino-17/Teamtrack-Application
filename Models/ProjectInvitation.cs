@@ -19,6 +19,7 @@ public class ProjectInvitation
     public DateTimeOffset? ExpiresAt { get; set; }
     public DateTimeOffset? AcceptedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
+    public bool IncludeGroupMembership { get; set; }
     public int? AcceptedByMemberId { get; set; }
     public ProjectMember? AcceptedBy { get; set; }
 }

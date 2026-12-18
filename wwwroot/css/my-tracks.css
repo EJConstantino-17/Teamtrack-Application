@@ -1,0 +1,41 @@
+/* My Tracks uses the same workspace containers, panels and buttons as the project dashboard. */
+.tracks-heading { align-items: center; gap: 1rem; }
+.tracks-heading h1 { margin-bottom: .25rem; }
+.tracks-section { margin-top: 1.6rem; }
+.tracks-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+.tracks-section-heading h2 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.tracks-section-heading > span { font-size: .875rem; }
+.tracks-list { display: grid; gap: .85rem; }
+.track-card { padding: 0; min-width: 0; }
+.track-summary { display: flex; align-items: center; gap: .9rem; padding: 1rem 1.2rem; cursor: pointer; list-style: none; border-radius: inherit; }
+.track-summary::-webkit-details-marker { display: none; }
+.track-summary::marker { content: ""; }
+.track-summary:hover { background: var(--workspace-canvas, #f3f5fa); }
+.track-summary:focus-visible, .track-project:focus-visible { outline: 2px solid var(--workspace-blue, #3558e8); outline-offset: -3px; }
+.track-icon, .track-project-icon { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; background: #e8edff; color: var(--workspace-blue, #3558e8); border-radius: .55rem; }
+.track-label { min-width: 0; flex: 1; display: grid; gap: .25rem; }
+.track-label strong { color: var(--workspace-ink, #172239); overflow-wrap: anywhere; font-size: .95rem; line-height: 1.35; }
+.track-label small { color: #54627b; font-size: .79rem; overflow-wrap: anywhere; }
+.track-chevron { flex: none; width: .6rem; height: .6rem; border: solid #54627b; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 0 .25rem .25rem .2rem; }
+.track-card[open] .track-chevron { transform: rotate(225deg); margin-top: .35rem; }
+.track-body { border-top: 1px solid var(--workspace-border, #dfe5f0); padding: .5rem 1.2rem 1rem; }
+.track-projects { list-style: none; padding: 0; margin: 0; }
+.track-projects li + li { border-top: 1px solid var(--workspace-border, #dfe5f0); }
+.track-project { display: flex; align-items: center; gap: .75rem; padding: .8rem .4rem; color: inherit; text-decoration: none; border-radius: .4rem; }
+.track-project:hover { background: var(--workspace-canvas, #f3f5fa); text-decoration: none; }
+.track-project-icon { width: 2.2rem; height: 2.2rem; background: var(--workspace-canvas, #f3f5fa); }
+.track-project-arrow { font-size: 1.35rem; color: #54627b; }
+.track-empty { margin: .8rem .4rem; font-size: .9rem; }
+.track-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; padding-top: .8rem; }
+.track-actions small { flex: 1 1 12rem; }
+@media (max-width: 575px) {
+    .tracks-heading { align-items: flex-start; flex-wrap: wrap; }
+    .track-summary { padding: .8rem; gap: .65rem; flex-wrap: wrap; }
+    .track-label { flex-basis: 45%; }
+    .track-icon { width: 2.2rem; height: 2.2rem; }
+    .track-body { padding-inline: .75rem; }
+    .track-project { flex-wrap: wrap; gap: .55rem; }
+    .track-project-arrow { display: none; }
+    .track-actions { align-items: stretch; }
+    .track-actions .btn { flex: 1 1 12rem; }
+}

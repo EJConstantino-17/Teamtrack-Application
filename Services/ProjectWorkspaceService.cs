@@ -14,47 +14,13 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
 
     public async Task<int?> CreateAsync(CreateProjectInput input, string userId, CancellationToken ct)
     {
-        ProjectGroup group;
-        if (input.GroupId is int groupId)
-        {
-            var ownedGroup = await db.ProjectGroups.SingleOrDefaultAsync(
-                group => group.Id == groupId && group.CreatedById == userId, ct);
-            if (ownedGroup is null)
-            {
-                return null;
-            }
-
-            group = ownedGroup;
-        }
-        else
-        {
-            group = new ProjectGroup { Name = input.GroupName!.Trim(), CreatedById = userId };
-            db.ProjectGroups.Add(group);
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        var project = new Project
-        {
-            Group = group,
-            Title = input.Title.Trim(),
-            Description = input.Description.Trim(),
-            StartDate = input.StartDate!.Value,
-            TargetEndDate = input.TargetEndDate!.Value
-        };
-        var leader = new ProjectMember { Project = project, UserId = userId, IsLeader = true, JoinedAt = now };
-        db.ProjectMembers.Add(leader);
-        if (input.GroupId is null)
-        {
-            Log(leader, "GroupCreated", "Created the group.", now);
-        }
-
-        Log(leader, "ProjectCreated", "Created the project and joined as leader.", now);
-        await db.SaveChangesAsync(ct);
-        return project.Id;
+        var result = await new GroupWorkspaceService(db).CreateProjectAsync(input, userId, ct);
+        return result.Status == GroupStatus.Success ? result.ProjectId : null;
     }
 
     public async Task<(WorkspaceResult Result, string? Code)> InviteAsync(
-        int id, string userId, string? email, string? recipientUserId, CancellationToken ct)
+        int id, string userId, string? email, string? recipientUserId, CancellationToken ct,
+        bool includeGroupMembership = false)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(recipientUserId))
         {
@@ -96,12 +62,24 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         }
 
         var members = ActiveMembers(id);
-        if (await members.AnyAsync(member => member.UserId == recipientUserId, ct))
+        var alreadyProjectMember = await members.AnyAsync(member => member.UserId == recipientUserId, ct);
+        GroupInvitationAvailability? groupAvailability = null;
+        if (includeGroupMembership)
+        {
+            var group = await db.ProjectGroups.SingleAsync(item => item.Id == leader.Project.ProjectGroupId, ct);
+            groupAvailability = await GetGroupInvitationAvailabilityAsync(group, userId, recipientUserId, ct);
+            if (groupAvailability.Result != WorkspaceResult.Success)
+            {
+                return (groupAvailability.Result, null);
+            }
+        }
+
+        if (alreadyProjectMember && (!includeGroupMembership || groupAvailability!.AlreadyMember))
         {
             return (WorkspaceResult.AlreadyMember, null);
         }
 
-        if (await members.CountAsync(ct) >= MemberLimit)
+        if (!alreadyProjectMember && await members.CountAsync(ct) >= MemberLimit)
         {
             return (WorkspaceResult.Full, null);
         }
@@ -119,11 +97,14 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             ProjectId = id,
             InvitedByMemberId = leader.Id,
             RecipientEmail = account!.Email,
+            IncludeGroupMembership = includeGroupMembership,
             TokenHash = HashCode(code)!,
             CreatedAt = now,
             ExpiresAt = expiresAt.Value
         });
-        Log(leader, "InvitationCreated", "Created a project invitation.", now);
+        Log(leader, "InvitationCreated", includeGroupMembership
+            ? "Created an invitation to the project and its group for future projects."
+            : "Created a project invitation.", now);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (WorkspaceResult.Success, code);
@@ -151,22 +132,44 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         var alreadyMember = false;
         var evaluationOpen = false;
         var memberCount = 0;
+        GroupInvitationAvailability? groupAvailability = null;
         if (ProjectInvitationRules.IsPending(invitation, now))
         {
             alreadyMember = await ActiveMembers(invitation.ProjectId).AnyAsync(member => member.UserId == userId, ct);
             evaluationOpen = await PeerEvaluationService.IsOpenAsync(db, invitation.ProjectId, ct);
             memberCount = await ActiveMembers(invitation.ProjectId).CountAsync(ct);
+            if (invitation.IncludeGroupMembership)
+            {
+                groupAvailability = await GetGroupInvitationAvailabilityAsync(
+                    invitation.Project.Group, invitation.InvitedBy.UserId, userId, ct, invitation.CreatedAt);
+            }
         }
 
         now = DateTimeOffset.UtcNow;
         var state = ProjectInvitationRules.GetReviewState(
-            invitation, now, alreadyMember, evaluationOpen, memberCount, MemberLimit);
+            invitation, now,
+            alreadyMember && (!invitation.IncludeGroupMembership || groupAvailability?.AlreadyMember == true),
+            evaluationOpen,
+            alreadyMember && invitation.IncludeGroupMembership ? 0 : memberCount,
+            MemberLimit);
+        if (invitation.IncludeGroupMembership && ProjectInvitationRules.IsPending(invitation, now))
+        {
+            if (alreadyMember && groupAvailability?.AlreadyMember == true)
+            {
+                state = new(false, false, "You are already a member of this project and its group.");
+            }
+            else if (state.CanAccept && groupAvailability is { Result: not WorkspaceResult.Success })
+            {
+                state = new(false, true, groupAvailability.Reason);
+            }
+        }
         var expiresAt = ProjectInvitationRules.GetEffectiveExpiry(invitation);
         return new ProjectInvitationPreview(
             invitation.Project.Title, invitation.Project.Group.Name, invitation.Project.Description,
             invitation.Project.StartDate, invitation.Project.TargetEndDate, invitation.InvitedBy.User.FullName,
             expiresAt, state.CanAccept, state.CanReject, state.UnavailableReason,
-            ExpiresAtProjectDeadline: expiresAt == ProjectInvitationRules.GetProjectDeadline(invitation.Project.TargetEndDate));
+            ExpiresAtProjectDeadline: expiresAt == ProjectInvitationRules.GetProjectDeadline(invitation.Project.TargetEndDate),
+            IncludeGroupMembership: invitation.IncludeGroupMembership);
     }
 
     public async Task<(WorkspaceResult Result, int ProjectId)> AcceptAsync(
@@ -186,7 +189,9 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         }
 
         await using var transaction = await LockProjectAsync(id.Value, ct);
-        var invitation = await db.ProjectInvitations.Include(item => item.Project)
+        var invitation = await db.ProjectInvitations
+            .Include(item => item.Project).ThenInclude(project => project.Group)
+            .Include(item => item.InvitedBy)
             .SingleOrDefaultAsync(item => item.TokenHash == hash, ct);
         if (invitation is null || !ProjectInvitationRules.MatchesRecipient(invitation, email))
         {
@@ -198,12 +203,18 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         var now = DateTimeOffset.UtcNow;
         if (!IsAvailable(invitation, now))
         {
-            return invitation.AcceptedByMemberId is int acceptedBy && member?.Id == acceptedBy && member.RemovedAt is null
-                ? (WorkspaceResult.Success, id.Value)
-                : (WorkspaceResult.Unavailable, id.Value);
+            var acceptedByCurrentMember = invitation.AcceptedByMemberId is int acceptedBy
+                && member?.Id == acceptedBy && member.RemovedAt is null;
+            if (acceptedByCurrentMember && (!invitation.IncludeGroupMembership
+                || await ActiveGroupMembers(invitation.Project.ProjectGroupId).AnyAsync(item => item.UserId == userId, ct)))
+            {
+                return (WorkspaceResult.Success, id.Value);
+            }
+            return (WorkspaceResult.Unavailable, id.Value);
         }
 
-        if (member is { RemovedAt: null })
+        var alreadyProjectMember = member is { RemovedAt: null };
+        if (alreadyProjectMember && !invitation.IncludeGroupMembership)
         {
             return (WorkspaceResult.Success, id.Value);
         }
@@ -213,9 +224,34 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.EvaluationOpen, id.Value);
         }
 
-        if (await ActiveMembers(id.Value).CountAsync(ct) >= MemberLimit)
+        if (!alreadyProjectMember && await ActiveMembers(id.Value).CountAsync(ct) >= MemberLimit)
         {
             return (WorkspaceResult.Full, id.Value);
+        }
+
+        GroupMember? groupMember = null;
+        if (invitation.IncludeGroupMembership)
+        {
+            var groupAvailability = await GetGroupInvitationAvailabilityAsync(
+                invitation.Project.Group, invitation.InvitedBy.UserId, userId, ct, invitation.CreatedAt);
+            if (groupAvailability.Result != WorkspaceResult.Success)
+            {
+                return (groupAvailability.Result, id.Value);
+            }
+
+            groupMember = await db.GroupMembers.SingleOrDefaultAsync(item =>
+                item.GroupId == invitation.Project.ProjectGroupId && item.UserId == userId, ct);
+        }
+
+        // Account deletion uses the same group/project order before locking users.
+        // Hold this account through both membership writes and recheck its current email.
+        var account = await db.Users.FromSqlInterpolated($"""
+            SELECT * FROM [AspNetUsers] WITH (HOLDLOCK) WHERE [Id] = {userId}
+            """).AsNoTracking().SingleOrDefaultAsync(ct);
+        if (!ProjectInvitationRules.MatchesRegisteredRecipient(account, email, userId)
+            || !ProjectInvitationRules.MatchesRecipient(invitation, account?.Email))
+        {
+            return (WorkspaceResult.NotFound, 0);
         }
 
         // Database reads may finish after the deadline. Recheck immediately
@@ -226,20 +262,45 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.Unavailable, id.Value);
         }
 
-        if (member is null)
+        if (!alreadyProjectMember)
         {
-            member = new ProjectMember { ProjectId = id.Value, UserId = userId, JoinedAt = now };
-            db.ProjectMembers.Add(member);
+            if (member is null)
+            {
+                member = new ProjectMember
+                {
+                    Project = invitation.Project, ProjectId = id.Value, UserId = userId, JoinedAt = now
+                };
+                db.ProjectMembers.Add(member);
+            }
+            else
+            {
+                member.JoinedAt = now;
+                member.RemovedAt = null;
+                member.IsLeader = false;
+            }
+            Log(member, "MemberAdded", "Accepted an invitation and joined the project.", now);
         }
-        else
+
+        if (invitation.IncludeGroupMembership && groupMember is not { RemovedAt: null })
         {
-            member.JoinedAt = now;
-            member.RemovedAt = null;
+            if (groupMember is null)
+            {
+                db.GroupMembers.Add(new GroupMember
+                {
+                    GroupId = invitation.Project.ProjectGroupId, UserId = userId, JoinedAt = now
+                });
+            }
+            else
+            {
+                groupMember.JoinedAt = now;
+                groupMember.RemovedAt = null;
+                groupMember.IsManager = false;
+            }
+            Log(member!, "GroupMembershipAccepted", "Accepted an invitation to join the group for future projects.", now);
         }
 
         invitation.AcceptedAt = now;
-        invitation.AcceptedBy = member;
-        Log(member, "MemberAdded", "Accepted an invitation and joined the project.", now);
+        invitation.AcceptedBy = member!;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (WorkspaceResult.Success, id.Value);
@@ -274,13 +335,16 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return WorkspaceResult.Unavailable;
         }
 
-        if (await ActiveMembers(projectId.Value).AnyAsync(member => member.UserId == userId, ct))
+        if (await ActiveMembers(projectId.Value).AnyAsync(member => member.UserId == userId, ct)
+            && (!invitation.IncludeGroupMembership
+                || await ActiveGroupMembers(invitation.Project.ProjectGroupId).AnyAsync(member => member.UserId == userId, ct)))
         {
             return WorkspaceResult.AlreadyMember;
         }
 
         // Persist the recipient's rejection and invalidate this specific code/link.
-        // Membership is unchanged; a non-member is not recorded as a project-member actor.
+        // Existing project/group memberships are unchanged, including when a
+        // current project member rejects an invitation to join the group.
         var now = DateTimeOffset.UtcNow;
         if (!ProjectInvitationRules.IsPending(invitation, now))
         {
@@ -419,22 +483,67 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
     private IQueryable<ProjectMember> ActiveMembers(int id) =>
         db.ProjectMembers.Where(item => item.ProjectId == id && item.RemovedAt == null);
 
+    private IQueryable<GroupMember> ActiveGroupMembers(int groupId) =>
+        db.GroupMembers.Where(item => item.GroupId == groupId && item.RemovedAt == null);
+
+    private async Task<GroupInvitationAvailability> GetGroupInvitationAvailabilityAsync(
+        ProjectGroup group, string inviterUserId, string recipientUserId, CancellationToken ct,
+        DateTimeOffset? invitationCreatedAt = null)
+    {
+        var members = ActiveGroupMembers(group.Id);
+        var membership = await db.GroupMembers.AsNoTracking()
+            .Where(member => member.GroupId == group.Id && member.UserId == recipientUserId)
+            .Select(member => new { member.RemovedAt }).SingleOrDefaultAsync(ct);
+        var alreadyMember = membership is { RemovedAt: null };
+        if (invitationCreatedAt is DateTimeOffset issuedAt
+            && membership?.RemovedAt is DateTimeOffset removedAt && removedAt >= issuedAt)
+        {
+            return new(WorkspaceResult.Unavailable, false,
+                "This invitation was issued before your latest departure from the group. Ask a current group manager for a new invitation.");
+        }
+        if (group.ArchivedAt.HasValue)
+        {
+            return new(WorkspaceResult.Unavailable, alreadyMember,
+                "This group is archived. You can reject the invitation or wait for a group manager to restore it.");
+        }
+        if (!group.RosterConfirmed)
+        {
+            return new(WorkspaceResult.Unavailable, alreadyMember,
+                "A group manager must confirm this group's roster before you can join it. You can reject the invitation or try again later.");
+        }
+        if (!await members.AnyAsync(member => member.UserId == inviterUserId && member.IsManager, ct))
+        {
+            return new(WorkspaceResult.Unavailable, alreadyMember,
+                "The sender is no longer a current group manager. Ask a current manager for a new invitation, or reject this one.");
+        }
+        if (!alreadyMember && await members.CountAsync(ct) >= GroupLimits.MemberLimit)
+        {
+            return new(WorkspaceResult.Full, false,
+                $"This group has reached its {GroupLimits.MemberLimit}-member limit. You can reject the invitation or try again later.");
+        }
+        return new(WorkspaceResult.Success, alreadyMember, null);
+    }
+
+    private sealed record GroupInvitationAvailability(WorkspaceResult Result, bool AlreadyMember, string? Reason);
+
     private Task<ProjectMember?> FindLeaderAsync(int id, string userId, CancellationToken ct) =>
         ActiveMembers(id).Include(item => item.Project)
             .SingleOrDefaultAsync(item => item.UserId == userId && item.IsLeader, ct);
 
-    // Serialize membership and lifecycle writes for a workspace, including the seat count.
+    // Group operations, project writes, and account deletion share this lock order.
+    // Project membership remains independent even though its writes coordinate with the group.
     internal async Task<IDbContextTransaction> LockProjectAsync(int id, CancellationToken ct)
     {
         var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DECLARE @result int;
-                EXEC @result = sys.sp_getapplock
-                    @Resource = {$"TeamTrack:Project:{id}"}, @LockMode = 'Exclusive', @LockTimeout = 10000;
-                IF @result < 0 THROW 51001, 'Could not lock the project workspace.', 1;
-                """, ct);
+            var groupId = await db.Projects.AsNoTracking().Where(project => project.Id == id)
+                .Select(project => (int?)project.ProjectGroupId).SingleOrDefaultAsync(ct);
+            if (groupId is int currentGroupId)
+            {
+                await GroupLocks.LockAsync(db, currentGroupId, ct);
+            }
+            await GroupLocks.LockProjectAsync(db, id, ct);
             return transaction;
         }
         catch

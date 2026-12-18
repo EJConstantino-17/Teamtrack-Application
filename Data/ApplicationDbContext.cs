@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TeamTrack.Models;
+using TeamTrack.Services;
 
 namespace TeamTrack.Data;
 
@@ -8,6 +9,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<ProjectGroup> ProjectGroups => Set<ProjectGroup>();
+    public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<ProjectInvitation> ProjectInvitations => Set<ProjectInvitation>();
@@ -22,6 +24,24 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ProjectGroup>(group =>
+        {
+            group.HasIndex(item => item.CreatedById);
+            group.Property(item => item.NormalizedName).HasMaxLength(150)
+                .UseCollation("Latin1_General_100_CI_AS_KS_WS");
+            group.HasIndex(item => new { item.CreatedById, item.NormalizedName })
+                .IsUnique().HasFilter("[HasLegacyNameConflict] = 0")
+                .HasDatabaseName("UX_ProjectGroups_Creator_NormalizedName");
+        });
+
+        modelBuilder.Entity<GroupMember>(member =>
+        {
+            member.HasIndex(item => item.UserId);
+            member.HasIndex(item => new { item.GroupId, item.UserId }).IsUnique();
+            member.HasOne(item => item.Group).WithMany().HasForeignKey(item => item.GroupId);
+            member.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId);
+        });
 
         modelBuilder.Entity<ApplicationUser>()
             .HasIndex(user => user.NormalizedEmail)
@@ -136,6 +156,28 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             {
                 foreignKey.DeleteBehavior = DeleteBehavior.NoAction;
             }
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        NormalizeGroupNames();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        NormalizeGroupNames();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void NormalizeGroupNames()
+    {
+        foreach (var entry in ChangeTracker.Entries<ProjectGroup>()
+            .Where(entry => entry.State == EntityState.Added
+                || (entry.State == EntityState.Modified && entry.Property(item => item.Name).IsModified)))
+        {
+            entry.Entity.NormalizedName = GroupNameRules.Normalize(entry.Entity.Name);
         }
     }
 }

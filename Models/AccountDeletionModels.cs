@@ -5,14 +5,18 @@ public enum AccountDeletionBlockerKind
     TransferLeadership,
     CloseSoloProject,
     EvaluationOpen,
-    ReassignTasks
+    ReassignTasks,
+    TransferGroupManagement
 }
 
 public sealed record AccountDeletionBlocker(
     int ProjectId,
     string ProjectTitle,
     AccountDeletionBlockerKind Kind,
-    string Message);
+    string Message)
+{
+    public int? GroupId { get; init; }
+}
 
 // This is a read-only snapshot, not a new database entity.
 public sealed record AccountProjectResponsibility(

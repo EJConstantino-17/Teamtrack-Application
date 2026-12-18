@@ -29,14 +29,18 @@
     {
         <section class="alert alert-warning" aria-labelledby="account-deletion-blockers-heading">
             <h3 id="account-deletion-blockers-heading" class="h6 fw-bold">Complete these steps first</h3>
-            <p class="small">Resolve these responsibilities in your active projects, then recheck the requirements.</p>
+            <p class="small">Resolve these responsibilities in your projects and groups, then recheck the requirements.</p>
             <ul class="list-unstyled mb-0" role="list">
                 @foreach (var blocker in Model.Blockers)
                 {
                     <li class="mb-3">
                         <strong>@blocker.ProjectTitle</strong>
                         <p class="mb-1">@blocker.Message</p>
-                        @if (blocker.Kind == AccountDeletionBlockerKind.ReassignTasks)
+                        @if (blocker.GroupId is int groupId)
+                        {
+                            <a asp-area="" asp-controller="Groups" asp-action="Details" asp-route-id="@groupId">Manage group<span class="visually-hidden"> @blocker.ProjectTitle</span></a>
+                        }
+                        else if (blocker.Kind == AccountDeletionBlockerKind.ReassignTasks)
                         {
                             <a asp-area="" asp-controller="Tasks" asp-action="Index" asp-route-projectId="@blocker.ProjectId">Open tasks<span class="visually-hidden"> for @blocker.ProjectTitle</span></a>
                         }

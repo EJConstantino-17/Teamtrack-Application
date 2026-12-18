@@ -7,27 +7,25 @@ namespace TeamTrack.Tests;
 public sealed class ProjectValidationTests
 {
     [Test]
-    public void Validate_NewGroupWithoutAName_ReturnsValidationError()
+    public void Validate_WithoutAnExistingGroup_ReturnsValidationError()
     {
         // Arrange
         var input = CreateValidInput();
         input.GroupId = null;
-        input.GroupName = "   ";
 
         // Act
         var errors = Validate(input);
 
         // Assert
-        Assert.That(errors.Any(error => error.ErrorMessage == "Enter a name for the new group."), Is.True);
+        Assert.That(errors.Any(error => error.MemberNames.Contains(nameof(CreateProjectInput.GroupId))), Is.True);
     }
 
     [Test]
-    public void Validate_ExistingGroupWithoutAGroupName_IsValid()
+    public void Validate_WithAnExistingGroup_IsValid()
     {
         // Arrange
         var input = CreateValidInput();
         input.GroupId = 7;
-        input.GroupName = null;
 
         // Act
         var errors = Validate(input);
@@ -157,7 +155,7 @@ public sealed class ProjectValidationTests
 
     private static CreateProjectInput CreateValidInput() => new()
     {
-        GroupName = "Trailblazers",
+        GroupId = 7,
         Title = "TeamTrack",
         Description = "Group accountability and peer evaluation system.",
         StartDate = new DateOnly(2026, 12, 1),

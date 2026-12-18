@@ -1,0 +1,41 @@
+@model CreateGroupInput
+@{
+    ViewData["Title"] = "Create group";
+    var match = ViewData["MatchingGroup"] as GroupChoice;
+    var confirmSeparate = ViewData["ConfirmSeparateGroup"] is true;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
+}
+<a asp-controller="Projects" asp-action="Index" class="project-back">My Tracks</a>
+<header class="project-heading"><h1>Create group</h1></header>
+<p class="group-intro">Start with your group name. You can create its projects afterward and invite teammates.</p>
+<form asp-action="Create" method="post" class="project-panel project-form-panel group-create-form">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="mb-3">
+        <label asp-for="GroupName" class="form-label"></label>
+        <input asp-for="GroupName" class="form-control" maxlength="150" required autofocus aria-describedby="group-name-help" />
+        <p id="group-name-help" class="form-text">Choose a name that identifies your team. You will be its group leader.</p>
+        <span asp-validation-for="GroupName" class="text-danger" role="alert"></span>
+    </div>
+    @if (match is not null)
+    {
+        <div class="alert alert-warning">
+            <p class="mb-2">Existing group: <strong>@match.Name</strong> (Group #@match.Id)</p>
+            <a asp-controller="Projects" asp-action="Index" asp-route-groupId="@match.Id" class="btn btn-sm btn-outline-primary">Open existing group</a>
+        </div>
+    }
+    @if (confirmSeparate)
+    {
+        <div class="mb-3 form-check">
+            <input asp-for="ConfirmSeparateGroup" class="form-check-input" />
+            <label asp-for="ConfirmSeparateGroup" class="form-check-label">Create a separate group with this name</label>
+            <p class="form-text">Only you will be added to the new group. The existing group is not changed.</p>
+            <span asp-validation-for="ConfirmSeparateGroup" class="text-danger" role="alert"></span>
+        </div>
+    }
+    <div class="project-actions">
+        <button type="submit" class="btn btn-primary">Create group</button>
+        <a asp-controller="Projects" asp-action="Index" class="btn btn-link">Cancel</a>
+    </div>
+</form>

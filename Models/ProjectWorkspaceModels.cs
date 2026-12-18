@@ -4,10 +4,8 @@ namespace TeamTrack.Models;
 
 public sealed class CreateProjectInput : IValidatableObject
 {
+    [Required(ErrorMessage = "Choose an existing group first."), Range(1, int.MaxValue)]
     public int? GroupId { get; set; }
-
-    [StringLength(150), Display(Name = "Group name")]
-    public string? GroupName { get; set; }
 
     [Required, StringLength(150)]
     public string Title { get; set; } = string.Empty;
@@ -23,11 +21,6 @@ public sealed class CreateProjectInput : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (GroupId is null && string.IsNullOrWhiteSpace(GroupName))
-        {
-            yield return new ValidationResult("Enter a name for the new group.", [nameof(GroupName)]);
-        }
-
         if (StartDate is not null && TargetEndDate < StartDate)
         {
             yield return new ValidationResult("The target end date must be on or after the start date.",
@@ -43,6 +36,9 @@ public record ProjectWorkspace(
     int MemberLimit)
 {
     public bool IsReadOnly => Project.CompletedAt.HasValue || Project.ArchivedAt.HasValue;
+    public bool CanViewGroup { get; init; }
+    public bool CanCreateInGroup { get; init; }
+    public bool CanInviteToGroup { get; init; }
 }
 
 public record ProjectMemberListItem(int Id, string Name, bool IsLeader);
@@ -58,4 +54,5 @@ public record ProjectInvitationPreview(
     bool CanAccept,
     bool CanReject,
     string? UnavailableReason,
-    bool ExpiresAtProjectDeadline = false);
+    bool ExpiresAtProjectDeadline = false,
+    bool IncludeGroupMembership = false);

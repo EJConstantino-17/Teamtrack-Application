@@ -180,7 +180,7 @@ public class TasksController(
                 await emailSender.SendEmailAsync(email, "New TeamTrack task assignment",
                     $"<p>You have been assigned “{HtmlEncoder.Default.Encode(input.Title.Trim())}”.</p>"
                     + $"<p>Deadline: {input.Deadline:yyyy-MM-dd HH:mm} Philippine time (UTC+08:00).</p>"
-                    + "<p>Open My projects in TeamTrack to view the task.</p>");
+                    + "<p>Open My Tracks in TeamTrack to view the task.</p>");
             }
             catch (Exception exception) when (exception is SmtpException or IOException
                 or UnauthorizedAccessException or InvalidOperationException or FormatException)
