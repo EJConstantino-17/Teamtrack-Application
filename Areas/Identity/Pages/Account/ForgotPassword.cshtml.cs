@@ -36,7 +36,7 @@ public class ForgotPasswordModel(
             var code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
             try
             {
-                var resetUrl = GetResetUrl(code);
+                var resetUrl = GetResetUrl(code, user.Id);
                 await emailSender.SendEmailAsync(recipient, "Reset your TeamTrack password",
                     $"<p><a href=\"{HtmlEncoder.Default.Encode(resetUrl)}\">Reset your password</a></p>");
             }
@@ -50,10 +50,10 @@ public class ForgotPasswordModel(
         return RedirectToPage("./ForgotPasswordConfirmation");
     }
 
-    private string GetResetUrl(string code)
+    private string GetResetUrl(string code, string userId)
     {
-        var resetPath = Url.Page("./ResetPassword", new { code })
-            ?? throw new InvalidOperationException("Could not generate the password reset path.");
+    var resetPath = Url.Page("./ResetPassword", new { code, userId })
+        ?? throw new InvalidOperationException("Could not generate the password reset path.");
 
         if (Uri.TryCreate(configuration["IdentityEmail:PublicBaseUrl"], UriKind.Absolute, out var origin)
             && origin.Scheme == Uri.UriSchemeHttps)
