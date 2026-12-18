@@ -453,7 +453,7 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         var project = leader.Project;
         if (project.ArchivedAt.HasValue || (!archive && project.CompletedAt.HasValue))
         {
-            return WorkspaceResult.Success;
+            return archive ? WorkspaceResult.AlreadyArchived : WorkspaceResult.Success;
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -475,6 +475,34 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             Log(leader, "ProjectCompleted", "Marked the project as completed.", now);
         }
 
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return WorkspaceResult.Success;
+    }
+
+    public async Task<WorkspaceResult> UnarchiveAsync(int id, string userId, CancellationToken ct)
+    {
+        await using var transaction = await LockProjectAsync(id, ct);
+        var leader = await FindLeaderAsync(id, userId, ct);
+        if (leader is null)
+        {
+            return WorkspaceResult.NotFound;
+        }
+
+        var project = leader.Project;
+        if (!project.ArchivedAt.HasValue)
+        {
+            return WorkspaceResult.NotArchived;
+        }
+
+        if (await db.ProjectGroups.AnyAsync(group =>
+            group.Id == project.ProjectGroupId && group.ArchivedAt != null, ct))
+        {
+            return WorkspaceResult.GroupArchived;
+        }
+
+        project.ArchivedAt = null;
+        Log(leader, "ProjectUnarchived", "Unarchived the project.", DateTimeOffset.UtcNow);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return WorkspaceResult.Success;
@@ -586,5 +614,8 @@ public enum WorkspaceResult
     EvaluationOpen,
     Unavailable,
     RecipientNotRegistered,
-    ProjectDeadlinePassed
+    ProjectDeadlinePassed,
+    AlreadyArchived,
+    NotArchived,
+    GroupArchived
 }

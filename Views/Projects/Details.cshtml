@@ -6,9 +6,27 @@
     ViewData["WorkspacePaneClass"] = "project-details-workspace";
     var invitationLink = TempData[$"InviteLink:{Model.Project.Id}"] as string;
     var invitationCode = TempData[$"InviteCode:{Model.Project.Id}"] as string;
-    var status = Model.Project.ArchivedAt.HasValue ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active";
+    var archived = Model.Project.ArchivedAt.HasValue;
+    var status = archived ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active";
+    var archiveLabel = archived ? "Unarchive project" : "Archive project";
+    var restoreGroupFirst = archived && Model.Project.Group.ArchivedAt.HasValue;
     var projectIsFull = Model.Members.Count >= Model.MemberLimit;
     var canInvite = Model.IsLeader && !Model.IsReadOnly && (!projectIsFull || Model.CanInviteToGroup);
+    async Task ProjectConfirmationAsync(string id, string action, string label, string message)
+    {
+        <dialog id="@id" class="task-workflow-dialog" aria-labelledby="@(id)-title" aria-describedby="@(id)-message">
+            <form asp-action="@action" asp-route-id="@Model.Project.Id" method="post">
+                <h2 id="@(id)-title">@(label)?</h2>
+                <p class="task-workflow-dialog-task">@Model.Project.Title</p>
+                <p id="@(id)-message">@message</p>
+                <div class="task-workflow-dialog-actions">
+                    <button type="submit" formmethod="dialog" class="btn btn-outline-secondary" autofocus>Cancel</button>
+                    <button type="submit" name="confirmed" value="true" class="btn btn-primary">@label</button>
+                </div>
+            </form>
+        </dialog>
+    }
+
     string Initials(string name)
     {
         var words = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -19,6 +37,10 @@
             _ => $"{words[0][0]}{words[^1][0]}".ToUpperInvariant()
         };
     }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/task-deliverables.css" asp-append-version="true" />
 }
 
 <header class="dashboard-header">
@@ -65,17 +87,30 @@
                 <div class="project-actions">
                     @if (!Model.IsReadOnly)
                     {
-                        <form asp-action="Complete" asp-route-id="@Model.Project.Id" method="post">
-                            <button type="submit" class="btn btn-sm btn-outline-primary">Mark completed</button>
-                        </form>
+                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                commandfor="project-complete-dialog" command="show-modal" aria-haspopup="dialog">Mark completed</button>
                     }
-                    @if (!Model.Project.ArchivedAt.HasValue)
-                    {
-                        <form asp-action="Archive" asp-route-id="@Model.Project.Id" method="post">
-                            <button type="submit" class="btn btn-sm btn-outline-secondary">Archive project</button>
-                        </form>
-                    }
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@restoreGroupFirst"
+                            commandfor="project-archive-dialog" command="show-modal" aria-haspopup="dialog">@archiveLabel</button>
                 </div>
+                @if (!Model.IsReadOnly)
+                {
+                    await ProjectConfirmationAsync("project-complete-dialog", "Complete", "Mark completed",
+                        "This action cannot be undone. No one will be able to reopen or edit this project. Any open peer evaluation will close.");
+                }
+                @if (restoreGroupFirst)
+                {
+                    <p class="form-text">A group manager must restore the group before you can unarchive this project.</p>
+                }
+                else
+                {
+                    await ProjectConfirmationAsync("project-archive-dialog", archived ? "Unarchive" : "Archive", archiveLabel,
+                        archived
+                            ? Model.Project.CompletedAt.HasValue
+                                ? "This project will remain completed and read-only. Closed peer evaluations will stay closed."
+                                : "This project will become active again. Closed peer evaluations will stay closed."
+                            : "Archiving makes this project read-only and preserves all its records. Any open peer evaluation will close.");
+                }
                 @if (!Model.IsReadOnly && Model.Members.Any(member => !member.IsLeader))
                 {
                     <details class="mt-3">
@@ -178,3 +213,13 @@
         }
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        if (!("commandForElement" in HTMLButtonElement.prototype)) {
+            for (const button of document.querySelectorAll('.project-actions [command="show-modal"]:enabled')) {
+                button.addEventListener("click", () => document.getElementById(button.getAttribute("commandfor")).showModal());
+            }
+        }
+    </script>
+}

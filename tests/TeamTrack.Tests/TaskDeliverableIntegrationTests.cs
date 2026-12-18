@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1290,6 +1291,183 @@ public sealed class TaskDeliverableIntegrationTests
 
     private AsyncServiceScope NewScope() =>
         (provider ?? throw new InvalidOperationException("Test services are unavailable.")).CreateAsyncScope();
+
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(true, true, true)]
+    public async Task ProjectComplete_RequiresLeaderAndConfirmation(bool leader, bool confirmed, bool shouldComplete)
+    {
+        // Arrange
+        var seed = await SeedAsync();
+        await using var scope = NewScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, leader ? seed.LeaderUserId : seed.MemberUserId)], "TestAuthentication"))
+        };
+        var controller = new ProjectsController(db, users, new ProjectWorkspaceService(db), new NoEmailSender(),
+            new ConfigurationBuilder().Build(), new TestWebEnvironment(uploadRoot), NullLogger<ProjectsController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+            TempData = new TempDataDictionary(context, new MemoryTempDataProvider())
+        };
+
+        // Act
+        var response = await controller.Complete(seed.ProjectId, CancellationToken.None, confirmed);
+
+        // Assert
+        var project = await db.Projects.AsNoTracking().SingleAsync(p => p.Id == seed.ProjectId);
+        var events = await db.ProjectActivities.CountAsync(a => a.ProjectId == seed.ProjectId && a.EventType == "ProjectCompleted");
+        Assert.That(response, Is.TypeOf(leader ? typeof(RedirectToActionResult) : typeof(NotFoundResult)));
+        Assert.That(project.CompletedAt.HasValue, Is.EqualTo(shouldComplete));
+        Assert.That(events, Is.EqualTo(shouldComplete ? 1 : 0));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ProjectArchive_RoundTrip_PreservesCompletionEvaluationAndEvidence(bool completed)
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.Done);
+        await AddHistoricalEvidenceAsync(seed, seed.TaskId, seed.MemberId);
+        await WithDbAsync(async db =>
+        {
+            var evaluations = new PeerEvaluationService(db, new ProjectWorkspaceService(db));
+            Assert.That(await evaluations.SetOpenAsync(seed.ProjectId, seed.LeaderUserId, true, CancellationToken.None),
+                Is.EqualTo(EvaluationResult.Success));
+            var ratings = new[] { seed.MemberId, seed.CoMemberId }.Select(id => new PeerRatingInput
+            {
+                MemberId = id, QualityOfWork = 4, Reliability = 5, Teamwork = 3, Participation = 4
+            }).ToList();
+            Assert.That(await evaluations.SubmitAsync(seed.ProjectId, seed.LeaderUserId, ratings, CancellationToken.None),
+                Is.EqualTo(EvaluationResult.Success));
+        });
+        if (completed)
+        {
+            Assert.That(await WithDbAsync(db => new ProjectWorkspaceService(db)
+                .CloseAsync(seed.ProjectId, false, seed.LeaderUserId, CancellationToken.None)), Is.EqualTo(WorkspaceResult.Success));
+        }
+        var before = await ReadStateAsync(seed);
+
+        // Act
+        var archive = await ArchiveAsync(seed);
+        var archived = await WithDbAsync(db => db.Projects.SingleAsync(p => p.Id == seed.ProjectId));
+        var closedAt = await WithDbAsync(db => db.PeerEvaluations.Where(e => e.ProjectId == seed.ProjectId)
+            .Select(e => e.ClosedAt).SingleAsync());
+        var unarchive = await UnarchiveAsync(seed.ProjectId, seed.LeaderUserId);
+
+        // Assert
+        var after = await ReadStateAsync(seed);
+        await WithDbAsync(async db =>
+        {
+            var project = await db.Projects.SingleAsync(p => p.Id == seed.ProjectId);
+            var evaluation = await db.PeerEvaluations.SingleAsync(e => e.ProjectId == seed.ProjectId);
+            var history = await db.ProjectActivities.Where(a => a.ProjectId == seed.ProjectId)
+                .OrderBy(a => a.Id).ToListAsync();
+            var members = await db.ProjectMembers.Where(m => m.ProjectId == seed.ProjectId && m.RemovedAt == null)
+                .Select(m => m.Id).ToListAsync();
+            var evidence = await db.Deliverables.SingleAsync(d => d.ProjectId == seed.ProjectId);
+            var ratings = await db.PeerRatings.CountAsync(r => r.ProjectId == seed.ProjectId);
+            Assert.Multiple(() =>
+            {
+                Assert.That(archive, Is.EqualTo(WorkspaceResult.Success));
+                Assert.That(archived.ArchivedAt, Is.Not.Null);
+                Assert.That(unarchive, Is.EqualTo(WorkspaceResult.Success));
+                Assert.That(project.ArchivedAt, Is.Null);
+                Assert.That(project.CompletedAt.HasValue, Is.EqualTo(completed));
+                Assert.That(project.CompletedAt, Is.EqualTo(archived.CompletedAt));
+                Assert.That(new ProjectWorkspace(project, [], true, 12).IsReadOnly, Is.EqualTo(completed));
+                Assert.That(closedAt, Is.Not.Null);
+                Assert.That(evaluation.ClosedAt, Is.EqualTo(closedAt));
+                Assert.That(ratings, Is.EqualTo(2));
+                Assert.That(members, Is.EquivalentTo(new[] { seed.LeaderId, seed.MemberId, seed.CoMemberId }));
+                Assert.That(evidence.ProjectTaskId, Is.EqualTo(seed.TaskId));
+                Assert.That(evidence.SubmittedByMemberId, Is.EqualTo(seed.MemberId));
+                var expected = before with { ActivityCount = before.ActivityCount + (completed ? 2 : 3) };
+                Assert.That(after, Is.EqualTo(expected));
+                Assert.That(history.Where(a => a.EventType is "ProjectArchived" or "ProjectUnarchived")
+                    .Select(a => (a.EventType, a.ActorMemberId)), Is.EqualTo(new[]
+                    {
+                        ("ProjectArchived", seed.LeaderId), ("ProjectUnarchived", seed.LeaderId)
+                    }));
+            });
+        });
+    }
+
+    [Test]
+    public async Task ProjectArchive_UnarchiveRequiresProjectLeader()
+    {
+        // Arrange
+        var seed = await SeedAsync();
+        await ArchiveAsync(seed);
+        var before = await ReadStateAsync(seed);
+
+        // Act
+        var member = await UnarchiveAsync(seed.ProjectId, seed.MemberUserId);
+        var outsider = await UnarchiveAsync(seed.ProjectId, seed.OutsiderUserId);
+
+        // Assert
+        Assert.That(member, Is.EqualTo(WorkspaceResult.NotFound));
+        Assert.That(outsider, Is.EqualTo(WorkspaceResult.NotFound));
+        Assert.That(await WithDbAsync(db => db.Projects.AnyAsync(p => p.Id == seed.ProjectId && p.ArchivedAt != null)), Is.True);
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task ProjectArchive_UnarchiveRequiresGroupRestoration()
+    {
+        // Arrange
+        var seed = await SeedAsync();
+        await ArchiveAsync(seed);
+        var groupId = await WithDbAsync(db => db.Projects.Where(p => p.Id == seed.ProjectId)
+            .Select(p => p.ProjectGroupId).SingleAsync());
+        var group = await WithDbAsync(db => new GroupWorkspaceService(db).SetArchivedAsync(groupId, true, seed.LeaderUserId));
+        Assert.That(group.Succeeded, Is.True);
+        var before = await ReadStateAsync(seed);
+
+        // Act
+        var blocked = await UnarchiveAsync(seed.ProjectId, seed.LeaderUserId);
+        var unchanged = await ReadStateAsync(seed);
+        var restored = await WithDbAsync(db => new GroupWorkspaceService(db).SetArchivedAsync(groupId, false, seed.LeaderUserId));
+        var retry = await UnarchiveAsync(seed.ProjectId, seed.LeaderUserId);
+
+        // Assert
+        Assert.That(blocked, Is.EqualTo(WorkspaceResult.GroupArchived));
+        Assert.That(unchanged, Is.EqualTo(before));
+        Assert.That(restored.Succeeded, Is.True);
+        Assert.That(retry, Is.EqualTo(WorkspaceResult.Success));
+    }
+
+    [Test]
+    public async Task ProjectArchive_InvalidAndConcurrentRequests_LogOnlyRealTransitions()
+    {
+        // Arrange
+        var seed = await SeedAsync();
+
+        // Act
+        var missing = await UnarchiveAsync(-1, seed.LeaderUserId);
+        var active = await UnarchiveAsync(seed.ProjectId, seed.LeaderUserId);
+        var archives = await Task.WhenAll(ArchiveAsync(seed), ArchiveAsync(seed));
+        var restores = await Task.WhenAll(UnarchiveAsync(seed.ProjectId, seed.LeaderUserId),
+            UnarchiveAsync(seed.ProjectId, seed.LeaderUserId));
+
+        // Assert
+        var events = await WithDbAsync(db => db.ProjectActivities.Where(a => a.ProjectId == seed.ProjectId)
+            .OrderBy(a => a.Id).Select(a => a.EventType).ToListAsync());
+        Assert.That(missing, Is.EqualTo(WorkspaceResult.NotFound));
+        Assert.That(active, Is.EqualTo(WorkspaceResult.NotArchived));
+        Assert.That(archives, Is.EquivalentTo(new[] { WorkspaceResult.Success, WorkspaceResult.AlreadyArchived }));
+        Assert.That(restores, Is.EquivalentTo(new[] { WorkspaceResult.Success, WorkspaceResult.NotArchived }));
+        Assert.That(events, Is.EqualTo(new[] { "ProjectArchived", "ProjectUnarchived" }));
+    }
+
+    private Task<WorkspaceResult> ArchiveAsync(Scenario seed) =>
+        WithDbAsync(db => new ProjectWorkspaceService(db).CloseAsync(seed.ProjectId, true, seed.LeaderUserId, CancellationToken.None));
+
+    private Task<WorkspaceResult> UnarchiveAsync(int projectId, string userId) =>
+        WithDbAsync(db => new ProjectWorkspaceService(db).UnarchiveAsync(projectId, userId, CancellationToken.None));
 
     private async Task<T> WithDbAsync<T>(Func<ApplicationDbContext, Task<T>> action)
     {

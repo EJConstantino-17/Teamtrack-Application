@@ -306,12 +306,23 @@ public class ProjectsController(
             "Project leadership transferred.");
 
     [HttpPost]
-    public async Task<IActionResult> Complete(int id, CancellationToken ct) =>
-        WorkspaceResponse(id, await workspaces.CloseAsync(id, false, UserId, ct), "Project marked as completed.");
+    public async Task<IActionResult> Complete(int id, CancellationToken ct, [FromForm] bool confirmed = false)
+    {
+        if (!confirmed)
+        {
+            return Notice(id, "Confirm that you want to mark the project as completed.");
+        }
+
+        return WorkspaceResponse(id, await workspaces.CloseAsync(id, false, UserId, ct), "Project marked as completed.");
+    }
 
     [HttpPost]
     public async Task<IActionResult> Archive(int id, CancellationToken ct) =>
         WorkspaceResponse(id, await workspaces.CloseAsync(id, true, UserId, ct), "Project archived.");
+
+    [HttpPost]
+    public async Task<IActionResult> Unarchive(int id, CancellationToken ct) =>
+        WorkspaceResponse(id, await workspaces.UnarchiveAsync(id, UserId, ct), "Project unarchived.");
 
     private string BuildJoinLink(string code)
     {
@@ -346,6 +357,9 @@ public class ProjectsController(
     {
         WorkspaceResult.Full => "The project has reached its 12-member limit.",
         WorkspaceResult.ReadOnly => "This project is read-only.",
+        WorkspaceResult.AlreadyArchived => "This project is already archived.",
+        WorkspaceResult.NotArchived => "This project is not archived.",
+        WorkspaceResult.GroupArchived => "A group manager must restore the group before you can unarchive this project.",
         WorkspaceResult.ReassignmentRequired => "Reassign this member's open tasks before removing them.",
         WorkspaceResult.EvaluationOpen => "Membership changes are paused while peer evaluation is open.",
         WorkspaceResult.AlreadyMember => "That person is already a project member.",
