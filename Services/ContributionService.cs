@@ -29,28 +29,42 @@ public sealed class ContributionService(
             return SubmissionResult.ReadOnly;
         }
 
-        DateTimeOffset? deadline = null;
-        if (input.TaskId is int taskId)
+        // New submissions must belong to an assigned task. Existing nullable task IDs
+        // in historical deliverables are deliberately left unchanged.
+        if (input.TaskId is not int taskId)
         {
-            deadline = await db.TaskAssignments.Where(assignment => assignment.ProjectId == projectId
-                    && assignment.ProjectTaskId == taskId && assignment.ProjectMemberId == actor.Id
-                    && assignment.UnassignedAt == null)
-                .Select(assignment => (DateTimeOffset?)assignment.Task.Deadline)
-                .SingleOrDefaultAsync(ct);
-            if (deadline is null)
-            {
-                return SubmissionResult.InvalidTask;
-            }
+            return SubmissionResult.InvalidTask;
+        }
+
+        var task = await db.TaskAssignments.Where(assignment => assignment.ProjectId == projectId
+                && assignment.ProjectTaskId == taskId && assignment.ProjectMemberId == actor.Id
+                && assignment.UnassignedAt == null && assignment.Task.ProjectId == projectId)
+            .Select(assignment => assignment.Task).SingleOrDefaultAsync(ct);
+        if (task is null)
+        {
+            return SubmissionResult.InvalidTask;
+        }
+
+        // This check runs under the same project lock as status changes/reviews.
+        // A task being reviewed cannot receive a different submission mid-review.
+        if (!TaskDeliverableRules.CanSubmit(task.Status))
+        {
+            return SubmissionResult.TaskLocked;
+        }
+
+        if (TaskDeliverableRules.ValidateInput(input).Count != 0)
+        {
+            return SubmissionResult.InvalidInput;
         }
 
         var now = DateTimeOffset.UtcNow;
         var deliverable = new Deliverable
         {
             ProjectId = projectId,
-            ProjectTaskId = input.TaskId,
+            ProjectTaskId = task.Id,
             SubmittedByMemberId = actor.Id,
             SubmittedAt = now,
-            DeadlineAtSubmission = deadline,
+            DeadlineAtSubmission = task.Deadline,
             LinkUrl = input.File is null ? input.LinkUrl?.Trim() : null,
             Notes = input.Notes?.Trim()
         };
@@ -71,7 +85,15 @@ public sealed class ContributionService(
             }
 
             db.Deliverables.Add(deliverable);
-            workspaces.Log(actor, "DeliverableSubmitted", "Submitted a project deliverable.", now);
+            // Persist the first work record and its status transition together.
+            // Failed validation, file storage or database commits must not start the task.
+            if (task.Status == ProjectTaskStatus.NotStarted)
+            {
+                task.Status = ProjectTaskStatus.InProgress;
+                workspaces.Log(actor, "TaskStatusChanged",
+                    $"Started “{task.Title}” by submitting a deliverable.", now);
+            }
+            workspaces.Log(actor, "DeliverableSubmitted", $"Submitted a deliverable for task “{task.Title}”.", now);
             await db.SaveChangesAsync(ct);
             // An ambiguous commit must not remove a file that a persisted row might reference.
             commitStarted = true;
@@ -132,5 +154,7 @@ public enum SubmissionResult
     Success,
     NotFound,
     ReadOnly,
-    InvalidTask
+    InvalidTask,
+    TaskLocked,
+    InvalidInput
 }

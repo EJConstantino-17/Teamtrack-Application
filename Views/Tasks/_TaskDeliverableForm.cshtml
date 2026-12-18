@@ -1,0 +1,69 @@
+@model SubmitDeliverableInput
+@{
+    var projectId = (int)ViewData["DeliverableProjectId"]!;
+    var taskId = (int)ViewData["DeliverableTaskId"]!;
+    var taskTitle = (string)ViewData["DeliverableTaskTitle"]!;
+    var taskStatus = (ProjectTaskStatus)ViewData["DeliverableTaskStatus"]!;
+    var hasSubmittedWork = ViewData["DeliverableHasSubmittedWork"] is true;
+    var fieldId = $"task-deliverable-{taskId}";
+    var uploadFormId = $"task-deliverable-form-{taskId}";
+    var statusFormId = $"task-status-form-{taskId}";
+    var selectedStatus = hasSubmittedWork && taskStatus == ProjectTaskStatus.NotStarted ? ProjectTaskStatus.InProgress : taskStatus;
+    bool HasError(string field) => ViewData.ModelState.TryGetValue(ViewData.TemplateInfo.GetFullHtmlFieldName(field), out var entry)
+        && entry.Errors.Count > 0;
+}
+<div class="task-deliverable-controls">
+    <form id="@uploadFormId" asp-controller="Tasks" asp-action="SubmitDeliverable" asp-route-projectId="@projectId" asp-route-id="@taskId"
+          method="post" enctype="multipart/form-data" class="task-deliverable-form" data-deliverable-form>
+        <div asp-validation-summary="All" class="text-danger task-form-errors" role="alert"></div>
+        <p id="@fieldId-help" class="task-field-help">Upload one file up to 10 MB or enter an HTTP/HTTPS link. Use one option per submission.</p>
+        <div class="task-upload-options">
+            <div class="task-deliverable-field">
+                <label for="@fieldId-file" class="form-label">File</label>
+                <input asp-for="File" id="@fieldId-file" form="@uploadFormId" type="file" class="form-control"
+                       data-max-upload-bytes="@SubmitDeliverableInput.MaxFileBytes" data-upload-error-id="@fieldId-size-error"
+                       aria-describedby="@fieldId-help @fieldId-size-error @fieldId-file-error" aria-invalid="@(HasError(nameof(Model.File)) ? "true" : "false")" />
+                <span id="@fieldId-size-error" class="text-danger task-field-error" aria-live="polite"></span>
+                <span asp-validation-for="File" id="@fieldId-file-error" class="text-danger task-field-error"></span>
+            </div>
+            <div class="task-deliverable-field">
+                <label for="@fieldId-link" class="form-label">Deliverable link</label>
+                <input asp-for="LinkUrl" id="@fieldId-link" form="@uploadFormId" type="url" class="form-control" maxlength="2048" placeholder="https://"
+                       aria-describedby="@fieldId-help @fieldId-link-error" aria-invalid="@(HasError(nameof(Model.LinkUrl)) ? "true" : "false")" />
+                <span asp-validation-for="LinkUrl" id="@fieldId-link-error" class="text-danger task-field-error"></span>
+            </div>
+        </div>
+        <div class="task-deliverable-field">
+            <label for="@fieldId-notes" class="form-label">Notes <span class="text-body-secondary">(optional)</span></label>
+            <textarea asp-for="Notes" id="@fieldId-notes" form="@uploadFormId" class="form-control" rows="2" maxlength="1000" placeholder="Briefly describe the work you are submitting."
+                      aria-describedby="@fieldId-notes-error" aria-invalid="@(HasError(nameof(Model.Notes)) ? "true" : "false")"></textarea>
+            <span asp-validation-for="Notes" id="@fieldId-notes-error" class="text-danger task-field-error"></span>
+        </div>
+    </form>
+
+    <button type="submit" form="@uploadFormId" class="btn btn-sm btn-primary task-submit-button">Submit deliverable</button>
+    <p class="task-field-help task-submit-help">Successful submissions automatically set the task to In progress.</p>
+
+    <div class="task-status-controls">
+        <form id="@statusFormId" asp-controller="Tasks" asp-action="Status" asp-route-projectId="@projectId" asp-route-id="@taskId" method="post" class="task-status-form"
+              data-task-workflow-status data-upload-form-id="@uploadFormId" data-task-title="@taskTitle"
+              data-has-submitted-work="@(hasSubmittedWork ? "true" : "false")" data-status-error-id="task-status-error-@taskId">
+            <input type="hidden" name="confirmed" value="false" />
+            <label for="status-@taskId">Status</label>
+            <select name="status" id="status-@taskId" form="@statusFormId" class="form-select form-select-sm" aria-describedby="task-status-help-@taskId task-status-error-@taskId">
+                <option value="NotStarted" disabled="@hasSubmittedWork" selected="@(selectedStatus == ProjectTaskStatus.NotStarted)">Not started</option>
+                <option value="InProgress" selected="@(selectedStatus == ProjectTaskStatus.InProgress)">In progress</option>
+                <option value="ForReview">For review</option>
+            </select>
+            <button type="submit" form="@statusFormId" class="btn btn-sm btn-outline-primary">Update status</button>
+        </form>
+        <p id="task-status-help-@taskId" class="task-field-help">Status is shared by all assignees. Submit all work before sending for review.</p>
+        @if (hasSubmittedWork)
+        {
+            <p class="task-field-help">Not started is unavailable after submission.</p>
+        }
+        <p id="task-status-error-@taskId" class="text-danger task-field-error" role="alert" data-task-status-error hidden></p>
+        <noscript><p class="task-field-help">Save your file, link and notes with Submit deliverable before changing status. For review opens a separate confirmation page.</p></noscript>
+    </div>
+
+</div>

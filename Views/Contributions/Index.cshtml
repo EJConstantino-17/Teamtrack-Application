@@ -20,11 +20,9 @@
 
 <header class="dashboard-header">
     <div><h1>Contributions</h1><p class="text-body-secondary mb-0">@Model.ProjectTitle</p></div>
-    @if (!Model.IsReadOnly)
-    {
-        <a asp-action="Submit" asp-route-projectId="@Model.ProjectId" class="btn btn-sm btn-primary">Submit deliverable</a>
-    }
+    <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="btn btn-sm btn-outline-primary">View tasks</a>
 </header>
+<p class="text-body-secondary">Review contribution records here. To submit work, open your assigned task in Tasks.</p>
 
 @if (TempData["ContributionNotice"] is string notice)
 {

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TeamTrack.Data;
 using TeamTrack.Models;
@@ -63,68 +62,33 @@ public class ContributionsController(
                 assignmentsByMember[member.Id].ToArray(), submissionsByMember[member.Id].ToArray())).ToArray()));
     }
 
+    // Keep old bookmarks working, while new submissions belong to the task workspace.
     [HttpGet]
-    public async Task<IActionResult> Submit(int projectId, CancellationToken ct)
+    public async Task<IActionResult> Submit(int projectId, CancellationToken ct, int? taskId = null)
     {
-        var actor = await FindMembershipAsync(projectId, ct);
-        if (actor is null)
+        if (await FindMembershipAsync(projectId, ct) is null)
         {
             return NotFound();
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
-        {
-            return ReadOnlyProject(projectId);
-        }
-
-        await LoadFormAsync(actor, ct);
-        return View(new SubmitDeliverableInput());
+        return RedirectToTask(projectId, taskId);
     }
 
+    // A form left open before this update must not bypass task-specific validation.
+    // Do not persist its upload; ask the member to submit through the assigned task.
     [HttpPost]
     [RequestSizeLimit(SubmitDeliverableInput.MaxFileBytes + 64 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = SubmitDeliverableInput.MaxFileBytes + 64 * 1024)]
     public async Task<IActionResult> Submit(int projectId, SubmitDeliverableInput input, CancellationToken ct)
     {
-        var actor = await FindMembershipAsync(projectId, ct);
-        if (actor is null)
+        if (await FindMembershipAsync(projectId, ct) is null)
         {
             return NotFound();
         }
 
-        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
-        {
-            return ReadOnlyProject(projectId);
-        }
-
-        if (ModelState.IsValid)
-        {
-            try
-            {
-                var result = await contributions.SubmitAsync(projectId, UserId, input, ct);
-                switch (result)
-                {
-                    case SubmissionResult.Success:
-                        TempData["ContributionNotice"] = "Deliverable submitted.";
-                        return RedirectToAction(nameof(Index), new { projectId });
-                    case SubmissionResult.NotFound:
-                        return NotFound();
-                    case SubmissionResult.ReadOnly:
-                        return ReadOnlyProject(projectId);
-                    case SubmissionResult.InvalidTask:
-                        ModelState.AddModelError(nameof(input.TaskId), "Choose a task assigned to you in this project.");
-                        break;
-                }
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                logger.LogError(error, "Could not store a deliverable for project {ProjectId}.", projectId);
-                ModelState.AddModelError(string.Empty, "The file could not be stored. Try again.");
-            }
-        }
-
-        await LoadFormAsync(actor, ct);
-        return View(input);
+        logger.LogDebug("Redirected an old deliverable form to Tasks for project {ProjectId}.", projectId);
+        TempData["TaskNotice"] = "Deliverables are now submitted from Tasks. Expand your assigned task and select your file or enter the link again.";
+        return RedirectToTask(projectId, input.TaskId);
     }
 
     [HttpGet]
@@ -157,20 +121,7 @@ public class ContributionsController(
         db.Deliverables.AsNoTracking().Where(item => item.ProjectId == actor.ProjectId
             && (actor.IsLeader || item.SubmittedByMemberId == actor.Id));
 
-    private async Task LoadFormAsync(ProjectMember actor, CancellationToken ct)
-    {
-        var tasks = await db.TaskAssignments.AsNoTracking()
-            .Where(item => item.ProjectId == actor.ProjectId && item.ProjectMemberId == actor.Id
-                && item.UnassignedAt == null)
-            .OrderBy(item => item.Task.Title)
-            .Select(item => new { Id = item.ProjectTaskId, item.Task.Title }).ToListAsync(ct);
-        ViewData["ProjectId"] = actor.ProjectId;
-        ViewData["Tasks"] = new SelectList(tasks, "Id", "Title");
-    }
-
-    private IActionResult ReadOnlyProject(int projectId)
-    {
-        TempData["ContributionNotice"] = "This project is read-only.";
-        return RedirectToAction(nameof(Index), new { projectId });
-    }
+    private IActionResult RedirectToTask(int projectId, int? taskId) =>
+        RedirectToAction("Index", "Tasks", new { projectId, openTask = taskId },
+            taskId is int id ? $"task-{id}" : null);
 }
