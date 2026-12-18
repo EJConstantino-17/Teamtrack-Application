@@ -1,0 +1,87 @@
+@page
+@model TeamTrack.Areas.Identity.Pages.Account.Manage.DeletePersonalDataModel
+@using TeamTrack.Models
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    Layout = "/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Delete account";
+    var passwordInvalid = ViewData.ModelState.TryGetValue("Input.Password", out var passwordState)
+        && passwordState.Errors.Count > 0;
+    var confirmationInvalid = ViewData.ModelState.TryGetValue("Input.ConfirmDeletion", out var confirmationState)
+        && confirmationState.Errors.Count > 0;
+}
+
+<a asp-area="Identity" asp-page="/Account/Manage/Index" class="project-back">Back to account settings</a>
+<header class="project-heading"><h1>Delete account</h1></header>
+
+<section class="project-panel project-form-panel" aria-labelledby="account-deletion-heading">
+    <h2 id="account-deletion-heading">Before you delete your account</h2>
+    <div id="account-deletion-effects">
+        <p>Your TeamTrack sign-in credentials and personal profile will be permanently deleted.</p>
+        <p>Shared projects, submissions, evaluations, and activity records will remain. Your member label in those records will become <strong>Deleted member</strong>.</p>
+        <p>Names and other content already written in project descriptions, submissions, or activity history may still remain.</p>
+        <p class="text-danger fw-semibold">Account deletion cannot be undone.</p>
+    </div>
+
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+
+    @if (Model.Blockers.Count > 0)
+    {
+        <section class="alert alert-warning" aria-labelledby="account-deletion-blockers-heading">
+            <h3 id="account-deletion-blockers-heading" class="h6 fw-bold">Complete these steps first</h3>
+            <p class="small">Resolve these responsibilities in your active projects, then recheck the requirements.</p>
+            <ul class="list-unstyled mb-0" role="list">
+                @foreach (var blocker in Model.Blockers)
+                {
+                    <li class="mb-3">
+                        <strong>@blocker.ProjectTitle</strong>
+                        <p class="mb-1">@blocker.Message</p>
+                        @if (blocker.Kind == AccountDeletionBlockerKind.ReassignTasks)
+                        {
+                            <a asp-area="" asp-controller="Tasks" asp-action="Index" asp-route-projectId="@blocker.ProjectId">Open tasks<span class="visually-hidden"> for @blocker.ProjectTitle</span></a>
+                        }
+                        else if (blocker.Kind == AccountDeletionBlockerKind.EvaluationOpen)
+                        {
+                            <a asp-area="" asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@blocker.ProjectId">Open peer evaluation<span class="visually-hidden"> for @blocker.ProjectTitle</span></a>
+                        }
+                        else
+                        {
+                            <a asp-area="" asp-controller="Projects" asp-action="Details" asp-route-id="@blocker.ProjectId">Open project details<span class="visually-hidden"> for @blocker.ProjectTitle</span></a>
+                        }
+                    </li>
+                }
+            </ul>
+            <a asp-page="/Account/Manage/DeletePersonalData" class="btn btn-sm btn-outline-secondary">Recheck requirements</a>
+        </section>
+    }
+
+    <form asp-page="/Account/Manage/DeletePersonalData" method="post" class="mt-4">
+        <fieldset disabled="@(!Model.CanDelete)"
+                  aria-describedby="@(Model.CanDelete ? "account-deletion-effects" : "account-deletion-blockers-heading")">
+            <legend class="h6 fw-bold mb-3">Confirm account deletion</legend>
+            @if (Model.RequirePassword)
+            {
+                <div class="mb-3">
+                    <label asp-for="Input.Password" class="form-label"></label>
+                    <input asp-for="Input.Password" type="password" class="form-control" autocomplete="current-password" required
+                           aria-describedby="deletion-password-help deletion-password-error"
+                           aria-invalid="@(passwordInvalid ? "true" : "false")" />
+                    <p id="deletion-password-help" class="form-text mb-1">Enter the password you use to sign in to TeamTrack.</p>
+                    <span asp-validation-for="Input.Password" id="deletion-password-error" class="text-danger" role="alert"></span>
+                </div>
+            }
+            <div class="form-check">
+                <input asp-for="Input.ConfirmDeletion" class="form-check-input" required
+                       aria-describedby="account-deletion-effects deletion-confirmation-error"
+                       aria-invalid="@(confirmationInvalid ? "true" : "false")" />
+                <label asp-for="Input.ConfirmDeletion" class="form-check-label">I understand the effects above and want to permanently delete my account.</label>
+            </div>
+            <span asp-validation-for="Input.ConfirmDeletion" id="deletion-confirmation-error" class="text-danger d-block" role="alert"></span>
+        </fieldset>
+        <div class="project-actions mt-3">
+            <button type="submit" class="btn btn-danger" disabled="@(!Model.CanDelete)"
+                    aria-describedby="@(Model.CanDelete ? "account-deletion-effects" : "account-deletion-blockers-heading")">Delete my account</button>
+            <a asp-area="Identity" asp-page="/Account/Manage/Index" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</section>

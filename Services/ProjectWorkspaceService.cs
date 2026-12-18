@@ -68,6 +68,20 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return (WorkspaceResult.NotFound, null);
         }
 
+        if (!string.IsNullOrWhiteSpace(recipientUserId))
+        {
+            // Keep the recipient alive until this invitation transaction completes.
+            // RecipientEmail has no FK: without this lock, an in-flight invitation
+            // could be inserted after account deletion and escape its revocation pass.
+            var recipientExists = await db.Users.FromSqlInterpolated($"""
+                SELECT * FROM [AspNetUsers] WITH (HOLDLOCK) WHERE [Id] = {recipientUserId}
+                """).AsNoTracking().AnyAsync(ct);
+            if (!recipientExists)
+            {
+                return (WorkspaceResult.Unavailable, null);
+            }
+        }
+
         if (IsReadOnly(leader.Project))
         {
             return (WorkspaceResult.ReadOnly, null);

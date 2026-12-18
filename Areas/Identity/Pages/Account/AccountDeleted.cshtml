@@ -1,0 +1,17 @@
+@page
+@model TeamTrack.Areas.Identity.Pages.Account.AccountDeletedModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    Layout = "/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Account deleted";
+}
+
+<header class="project-heading"><h1>Your account has been deleted</h1></header>
+
+<section class="project-panel project-form-panel" aria-labelledby="account-deleted-heading">
+    <h2 id="account-deleted-heading">You are signed out</h2>
+    <p>Your TeamTrack sign-in credentials and personal profile have been deleted.</p>
+    <p>Shared projects, submissions, evaluations, and activity records remain, with your member label shown as <strong>Deleted member</strong>.</p>
+    <p class="text-body-secondary">Names or content already written in shared records may still remain. Account deletion cannot be undone.</p>
+    <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-primary">Back to home</a>
+</section>
