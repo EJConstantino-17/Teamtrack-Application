@@ -419,7 +419,7 @@ public class TasksController(
         ViewData["ProjectId"] = actor.ProjectId;
         ViewData["TaskId"] = id;
         ViewData["CanDeleteTask"] = id.HasValue
-            && !ProjectWorkspaceService.IsReadOnly(actor.Project)
+            && !await ProjectTaskService.IsReadOnlyAsync(db, actor.Project, ct)
             && await db.GroupMembers.AnyAsync(member =>
                 member.GroupId == actor.Project.ProjectGroupId
                 && member.UserId == actor.UserId

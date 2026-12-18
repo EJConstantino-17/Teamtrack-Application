@@ -1426,6 +1426,8 @@ public sealed class TaskDeliverableIntegrationTests
         Assert.That(closed.CanManage, Is.True);
         var before = await ReadStateAsync(seed);
         var tasks = new ProjectTaskService(db, projects);
+        Assert.That(await tasks.DeleteAsync(id, seed.TaskId, seed.LeaderUserId, ct), Is.EqualTo(TaskResult.ReadOnly));
+        Assert.That(await db.ProjectTasks.AnyAsync(t => t.ProjectId == id && t.Id == seed.TaskId, ct), Is.True);
         foreach (var taskId in new int?[] { null, seed.TaskId })
             Assert.That((await tasks.SaveAsync(id, taskId, seed.LeaderUserId, new EditTaskInput(), ct)).Result,
                 Is.EqualTo(TaskResult.ReadOnly));
