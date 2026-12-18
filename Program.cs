@@ -25,8 +25,13 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
     options.SlidingExpiration = true;
 });
+// Revalidate existing cookies on each new request so other browser sessions cannot
+// keep using an Identity account after it has been deleted.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+    options.ValidationInterval = TimeSpan.Zero);
 builder.Services.Configure<IdentityEmailOptions>(builder.Configuration.GetSection("IdentityEmail"));
 builder.Services.AddTransient<IEmailSender, IdentityEmailSender>();
+builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();
 builder.Services.AddScoped<ProjectWorkspaceService>();
 builder.Services.AddScoped<ProjectTaskService>();
 builder.Services.AddScoped<ContributionService>();
