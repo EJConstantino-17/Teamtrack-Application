@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TeamTrack.Data;
 using TeamTrack.Models;
 using TeamTrack.Services;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,7 +39,17 @@ builder.Services.AddScoped<GroupWorkspaceService>();
 builder.Services.AddScoped<ProjectTaskService>();
 builder.Services.AddScoped<ContributionService>();
 builder.Services.AddScoped<PeerEvaluationService>();
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add(
+        new AutoValidateAntiforgeryTokenAttribute());
+});
+
+// Configure anti-forgery tokens for JavaScript requests.
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "RequestVerificationToken";
+});
 
 var app = builder.Build();
 
@@ -59,6 +70,34 @@ app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Disable access to two-factor authentication management.
+var disabledAccountPages = new HashSet<string>(
+    StringComparer.OrdinalIgnoreCase)
+{
+    "/Identity/Account/Manage/TwoFactorAuthentication",
+    "/Identity/Account/Manage/EnableAuthenticator",
+    "/Identity/Account/Manage/Disable2fa",
+    "/Identity/Account/Manage/ResetAuthenticator",
+    "/Identity/Account/Manage/GenerateRecoveryCodes",
+    "/Identity/Account/Manage/ShowRecoveryCodes"
+};
+
+app.Use(async (context, next) =>
+{
+    var page = context.Request.RouteValues["page"]?.ToString();
+    var area = context.Request.RouteValues["area"]?.ToString();
+
+    if (disabledAccountPages.Contains(
+        context.Request.Path.Value?.TrimEnd('/') ?? "") ||
+        disabledAccountPages.Contains($"/{area}{page}"))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    await next();
+});
 
 app.MapStaticAssets();
 

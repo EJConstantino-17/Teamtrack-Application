@@ -1,0 +1,35 @@
+﻿@page
+@model PersonalDataModel
+
+@{
+    ViewData["Title"] = "Personal Data";
+    ViewData["ActivePage"] = ManageNavPages.PersonalData;
+}
+
+<h3>@ViewData["Title"]</h3>
+
+<div class="row">
+    <div class="col-md-6">
+
+        <p>
+            This page allows you to permanently delete
+            your TeamTrack account.
+        </p>
+
+        <p>
+            <strong>
+                Deleting your account is permanent
+                and cannot be undone.
+            </strong>
+        </p>
+
+        <p>
+            <a id="delete"
+               asp-page="./DeletePersonalData"
+               class="btn btn-danger">
+                Delete account
+            </a>
+        </p>
+
+    </div>
+</div>

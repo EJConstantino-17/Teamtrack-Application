@@ -280,13 +280,8 @@
     }
 
     .auth-register-form {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: .8rem;
-    }
-
-    .auth-register-form > :is(.validation-summary-errors, .auth-submit) {
-        grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
     }
 
     .auth-alternate {
@@ -310,7 +305,8 @@
     align-items: center;
 }
 
-.password-input-wrapper .form-control {
+.auth-field .password-input-wrapper .form-control {
+    width: 100%;
     padding-right: 4rem;
 }
 
