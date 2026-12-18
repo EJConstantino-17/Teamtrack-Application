@@ -13,6 +13,7 @@
     {
         "DeliverableSubmitted" => "dashboard-date-soon",
         "TaskDeadlineChanged" => "workspace-status-progress",
+        "TaskDeleted" => "dashboard-date-overdue",
         _ when value.StartsWith("Task", StringComparison.Ordinal) => "workspace-status-done",
         _ => ""
     };
