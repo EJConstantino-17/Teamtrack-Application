@@ -39,8 +39,8 @@ public sealed class ProjectValidationTests
     {
         // Arrange
         var input = CreateValidInput();
-        input.StartDate = new DateOnly(2026, 12, 10);
-        input.TargetEndDate = new DateOnly(2026, 12, 9);
+        input.StartDate = CreateProjectInput.Today.AddDays(2);
+        input.TargetEndDate = CreateProjectInput.Today.AddDays(1);
 
         // Act
         var errors = Validate(input);
@@ -50,6 +50,10 @@ public sealed class ProjectValidationTests
             error.ErrorMessage == "The target end date must be on or after the start date."), Is.True);
     }
 
+    [TestCase(-1, 0, false)]
+    [TestCase(-1, -1, false)]
+    [TestCase(0, 0, true)]
+    [TestCase(0, 1, true)]
     [TestCase(10, 10, true)]
     [TestCase(10, 11, true)]
     [TestCase(10, 9, false)]
@@ -60,8 +64,8 @@ public sealed class ProjectValidationTests
     {
         // Arrange
         var input = CreateValidInput();
-        input.StartDate = new DateOnly(2026, 12, startDay);
-        input.TargetEndDate = new DateOnly(2026, 12, endDay);
+        input.StartDate = CreateProjectInput.Today.AddDays(startDay);
+        input.TargetEndDate = CreateProjectInput.Today.AddDays(endDay);
 
         // Act
         var errors = Validate(input);
@@ -158,8 +162,8 @@ public sealed class ProjectValidationTests
         GroupId = 7,
         Title = "TeamTrack",
         Description = "Group accountability and peer evaluation system.",
-        StartDate = new DateOnly(2026, 12, 1),
-        TargetEndDate = new DateOnly(2026, 12, 17)
+        StartDate = CreateProjectInput.Today,
+        TargetEndDate = CreateProjectInput.Today.AddDays(16)
     };
 
     private static Project CreateProject() => new()

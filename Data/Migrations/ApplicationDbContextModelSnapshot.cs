@@ -289,6 +289,34 @@ namespace TeamTrack.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TeamTrack.Models.GroupInvitation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("InvitedById")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecipientId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId");
+
+                    b.HasIndex("InvitedById", "RecipientId")
+                        .IsUnique();
+
+                    b.ToTable("GroupInvitations");
+                });
+
             modelBuilder.Entity("TeamTrack.Models.GroupMember", b =>
                 {
                     b.Property<int>("Id")
@@ -773,6 +801,25 @@ namespace TeamTrack.Data.Migrations
                     b.Navigation("SubmittedBy");
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("TeamTrack.Models.GroupInvitation", b =>
+                {
+                    b.HasOne("TeamTrack.Models.GroupMember", "InvitedBy")
+                        .WithMany()
+                        .HasForeignKey("InvitedById")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("TeamTrack.Models.ApplicationUser", "Recipient")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("InvitedBy");
+
+                    b.Navigation("Recipient");
                 });
 
             modelBuilder.Entity("TeamTrack.Models.GroupMember", b =>

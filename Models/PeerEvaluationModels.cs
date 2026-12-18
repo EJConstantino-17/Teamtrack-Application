@@ -28,11 +28,17 @@ public sealed class PeerRatingInput
 }
 
 public record PeerEvaluationWorkspace(
-    int ProjectId, string ProjectTitle, bool CanOpen, bool CanClose, bool IsOpen, bool HasSubmitted,
-    bool HasStarted, int MemberCount, IReadOnlyList<PeerRatingTarget> Targets,
-    IReadOnlyList<PeerEvaluationAverage> Averages, int MinimumRatings, IReadOnlyList<string> ReceivedComments);
+    int ProjectId, string ProjectTitle, bool CanOpen, bool CanManage, bool IsOpen, bool HasSubmitted,
+    bool HasStarted, int MemberCount, int SubmittedCount, IReadOnlyList<PeerRatingTarget> Targets,
+    IReadOnlyList<PeerEvaluationAverage> Averages, int MinimumRatings, IReadOnlyList<string> ReceivedComments)
+{
+    public bool CanClose => CanManage && IsOpen && SubmittedCount == MemberCount;
+}
 
-public record PeerRatingTarget(int MemberId, string Name);
+public record PeerRatingTarget(int MemberId, string Name, PeerRatingInput? Saved = null);
 
 public record PeerEvaluationAverage(string Name, decimal QualityOfWork, decimal Reliability,
-    decimal Teamwork, decimal Participation);
+    decimal Teamwork, decimal Participation)
+{
+    public decimal Overall => (QualityOfWork + Reliability + Teamwork + Participation) / 4m;
+}

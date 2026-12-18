@@ -1,41 +1,3 @@
-.invitation-code-panel {
-    max-width: 46rem;
-    margin-bottom: 1.25rem;
-}
-
-.invitation-code-panel p,
-.invitation-code-panel .form-label {
-    font-size: .875rem;
-}
-
-.invitation-code-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .6rem;
-}
-
-.invitation-code-controls input {
-    flex: 1 1 17rem;
-    min-width: 0;
-}
-
-.invitation-code-controls input[aria-invalid="true"] {
-    border-color: var(--bs-form-invalid-border-color, #dc3545);
-}
-
-.invitation-code-controls .btn {
-    flex: 0 0 auto;
-}
-
-.invitation-validation {
-    display: block;
-    margin-top: .4rem;
-    font-size: .875rem;
-}
-
-.invitation-validation:empty {
-    display: none;
-}
 
 .invitation-review {
     max-width: 52rem;
@@ -100,10 +62,6 @@
 }
 
 @media (max-width: 575px) {
-    .invitation-code-controls > * {
-        flex-basis: 100%;
-        width: 100%;
-    }
 
     .invitation-review-dates {
         grid-template-columns: 1fr;

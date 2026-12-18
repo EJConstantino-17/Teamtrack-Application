@@ -50,7 +50,7 @@ public class DashboardController(ApplicationDbContext db, UserManager<Applicatio
         var project = actor.Project;
         return View(new ProjectDashboard(projectId, project.Title, project.Group.Name, project.TargetEndDate,
             project.ArchivedAt.HasValue ? "Archived" : project.CompletedAt.HasValue ? "Completed" : "Active",
-            actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(project), now,
+            actor.IsLeader && !await ProjectTaskService.IsReadOnlyAsync(db, project, ct), now,
             totals.Values.Sum(row => row.Count),
             totals.GetValueOrDefault(ProjectTaskStatus.Done)?.Count ?? 0,
             totals.Values.Sum(row => row.Overdue), overdue, upcoming, activity));

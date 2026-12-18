@@ -4,14 +4,11 @@
     ViewData["Title"] = Model.Project.Title;
     ViewData["WorkspaceProjectId"] = Model.Project.Id;
     ViewData["WorkspacePaneClass"] = "project-details-workspace";
-    var invitationLink = TempData[$"InviteLink:{Model.Project.Id}"] as string;
-    var invitationCode = TempData[$"InviteCode:{Model.Project.Id}"] as string;
     var archived = Model.Project.ArchivedAt.HasValue;
     var status = archived ? "Archived" : Model.Project.CompletedAt.HasValue ? "Completed" : "Active";
     var archiveLabel = archived ? "Unarchive project" : "Archive project";
     var restoreGroupFirst = archived && Model.Project.Group.ArchivedAt.HasValue;
-    var projectIsFull = Model.Members.Count >= Model.MemberLimit;
-    var canInvite = Model.IsLeader && !Model.IsReadOnly && (!projectIsFull || Model.CanInviteToGroup);
+    var spots = Model.MemberLimit - Model.Members.Count;
     async Task ProjectConfirmationAsync(string id, string action, string label, string message)
     {
         <dialog id="@id" class="task-workflow-dialog" aria-labelledby="@(id)-title" aria-describedby="@(id)-message">
@@ -85,18 +82,26 @@
             <section class="dashboard-card" aria-labelledby="manage-heading">
                 <h2 id="manage-heading" class="mb-2">Manage project</h2>
                 <div class="project-actions">
-                    @if (!Model.IsReadOnly)
+                    @if (Model.CanComplete)
                     {
                         <button type="button" class="btn btn-sm btn-outline-primary"
                                 commandfor="project-complete-dialog" command="show-modal" aria-haspopup="dialog">Mark completed</button>
                     }
-                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@restoreGroupFirst"
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(restoreGroupFirst || Model.EvaluationOpen)"
                             commandfor="project-archive-dialog" command="show-modal" aria-haspopup="dialog">@archiveLabel</button>
                 </div>
-                @if (!Model.IsReadOnly)
+                @if (!Model.IsReadOnly && !Model.CanComplete)
                 {
+                    <p class="form-text">Finish <a asp-controller="PeerEvaluations" asp-action="Index" asp-route-projectId="@Model.Project.Id">peer evaluation</a> to mark this project completed.</p>
+                }
+                @if (Model.CanComplete)
+                {
+                    if (Model.EvaluationClosed)
+                    {
+                        <p class="form-text">Peer evaluation is closed. Tasks and deliverables are locked.</p>
+                    }
                     await ProjectConfirmationAsync("project-complete-dialog", "Complete", "Mark completed",
-                        "This action cannot be undone. No one will be able to reopen or edit this project. Any open peer evaluation will close.");
+                        "This action cannot be undone. No one will be able to reopen or edit this project.");
                 }
                 @if (restoreGroupFirst)
                 {
@@ -109,7 +114,7 @@
                             ? Model.Project.CompletedAt.HasValue
                                 ? "This project will remain completed and read-only. Closed peer evaluations will stay closed."
                                 : "This project will become active again. Closed peer evaluations will stay closed."
-                            : "Archiving makes this project read-only and preserves all its records. Any open peer evaluation will close.");
+                            : "Archiving makes this project read-only and preserves all its records.");
                 }
                 @if (!Model.IsReadOnly && Model.Members.Any(member => !member.IsLeader))
                 {
@@ -150,7 +155,7 @@
                                 <span class="text-body-secondary">@(member.IsLeader ? "Leader" : "Member")</span>
                             </div>
                         </div>
-                        @if (Model.IsLeader && !Model.IsReadOnly && !member.IsLeader)
+                        @if (Model.IsLeader && !Model.IsReadOnly && !Model.EvaluationClosed && !member.IsLeader)
                         {
                             <form asp-action="RemoveMember" asp-route-id="@Model.Project.Id" method="post">
                                 <input type="hidden" name="memberId" value="@member.Id" />
@@ -162,52 +167,64 @@
             </ul>
         </section>
 
-        @if (canInvite || (Model.IsLeader && !Model.IsReadOnly && (invitationLink is not null || invitationCode is not null)))
+        @if (Model.IsLeader && !Model.IsReadOnly)
         {
-            <section class="dashboard-card" aria-labelledby="invite-heading">
-                <h2 id="invite-heading" class="mb-2">Invite a teammate</h2>
-                @if (invitationLink is not null)
+            <section class="dashboard-card" aria-labelledby="add-members-heading">
+                <h2 id="add-members-heading" class="mb-2">Add project team members</h2>
+                @if (spots <= 0)
                 {
-                    <div class="mb-2">
-                        <label for="invite-link" class="form-label">One-time invitation link</label>
-                        <input id="invite-link" class="form-control" value="@invitationLink" readonly />
-                    </div>
+                    <p class="form-text">This project has reached its @Model.MemberLimit-member limit.</p>
                 }
-                @if (invitationCode is not null)
+                else if (!Model.CanViewGroup)
                 {
-                    <div class="mb-3">
-                        <label for="invite-code" class="form-label">One-time invitation code</label>
-                        <input id="invite-code" class="form-control font-monospace" value="@invitationCode" readonly
-                               spellcheck="false" aria-describedby="invite-code-help" />
-                        <p id="invite-code-help" class="form-text mb-0">Share this code with the teammate you invited. They can review it on My Tracks.</p>
-                    </div>
+                    <p class="form-text">You need current group membership to access this roster.</p>
                 }
-                @if (canInvite)
+                else if (!Model.CanAddGroupMembers)
                 {
-                    <form asp-action="Invite" asp-route-id="@Model.Project.Id" method="post">
-                        <label class="form-label" for="recipient">Email or username</label>
-                        <input id="recipient" name="recipient" maxlength="256" required class="form-control"
-                               autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="invite-help" />
-                        <p class="form-text" id="invite-help">Enter the email or username of a registered TeamTrack account. Invitations expire after seven days or at the end of the project's target end date in Philippine time, whichever comes first.</p>
-                        @if (Model.CanInviteToGroup)
-                        {
-                            <div class="form-check mt-3">
-                                <input id="invite-group-membership" name="includeGroupMembership" type="checkbox" value="true"
-                                       class="form-check-input" required="@projectIsFull" aria-describedby="invite-group-help" />
-                                <label for="invite-group-membership" class="form-check-label">Also add to this group's roster</label>
-                            </div>
-                            <p id="invite-group-help" class="form-text">If they accept, they join this project and the group's current roster. They will also be included in future projects created in this group while they remain a group member. Other existing projects stay private to their members.</p>
-                            @if (projectIsFull)
+                    <p class="form-text">A group manager must restore the group or confirm its roster first.</p>
+                }
+                else if (Model.EvaluationOpen)
+                {
+                    <p class="form-text">Membership changes are paused while peer evaluation is open.</p>
+                }
+                else if (Model.AvailableMembers.Count == 0)
+                {
+                    <p class="form-text">Everyone in @Model.Project.Group.Name is already on this project.</p>
+                }
+                else
+                {
+                    <form asp-action="AddMembers" asp-route-id="@Model.Project.Id" method="post" data-project-roster data-spots="@spots">
+                        <p class="form-text">Choose members of <strong>@Model.Project.Group.Name</strong> to give them immediate access to this project.</p>
+                        <input class="form-control form-control-sm" type="search" placeholder="Search group members"
+                               aria-label="Search group members" data-roster-search hidden />
+                        <div class="d-flex flex-wrap gap-2 mt-2" data-roster-selected hidden></div>
+                        <ul class="project-members">
+                            @foreach (var member in Model.AvailableMembers)
                             {
-                                <p class="form-text">This project is full. You can only invite someone already in this project to join the group; select the group option above.</p>
+                                <li data-roster-name="@member.Name">
+                                    <label class="project-member-identity w-100">
+                                        <input type="checkbox" class="form-check-input flex-shrink-0" name="memberUserIds" value="@member.UserId" />
+                                        <span class="dashboard-avatar" aria-hidden="true">@Initials(member.Name)</span>
+                                        <span class="project-member-name">
+                                            <strong>@member.Name</strong>
+                                            <span class="text-body-secondary">@(member.IsManager ? "Group manager" : "Group member")</span>
+                                        </span>
+                                    </label>
+                                </li>
                             }
-                        }
-                        else
-                        {
-                            <p class="form-text">This invitation is for this project only. It does not add the teammate to the group's roster.</p>
-                        }
-                        <button class="btn btn-sm btn-primary" type="submit">Create invitation</button>
+                        </ul>
+                        <p class="form-text" data-roster-empty hidden>No matching group members.</p>
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="form-text" role="status" data-roster-status>Choose up to @spots.</span>
+                            <button class="btn btn-sm btn-link" type="button" data-roster-clear hidden>Clear selection</button>
+                        </div>
+                        <button class="btn btn-sm btn-primary" type="submit">Add to project</button>
                     </form>
+                }
+                @if (Model.CanViewGroup)
+                {
+                    <a class="btn btn-link btn-sm ps-0 mt-2" asp-controller="Groups" asp-action="Details"
+                       asp-route-id="@Model.Project.ProjectGroupId">View group</a>
                 }
             </section>
         }
@@ -215,6 +232,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/project-roster.js" asp-append-version="true"></script>
     <script>
         if (!("commandForElement" in HTMLButtonElement.prototype)) {
             for (const button of document.querySelectorAll('.project-actions [command="show-modal"]:enabled')) {

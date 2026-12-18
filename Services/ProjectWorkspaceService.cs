@@ -110,6 +110,14 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         return (WorkspaceResult.Success, code);
     }
 
+    // Legacy combined invitations must never grant group access through a project URL.
+    public Task<bool> IsProjectOnlyInvitationAsync(string? code, CancellationToken ct)
+    {
+        var hash = HashCode(code);
+        return hash is null ? Task.FromResult(false) : db.ProjectInvitations
+            .AnyAsync(item => item.TokenHash == hash && !item.IncludeGroupMembership, ct);
+    }
+
     public async Task<ProjectInvitationPreview?> PreviewAsync(
         string? code, string userId, string? email, CancellationToken ct)
     {
@@ -357,6 +365,54 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         return WorkspaceResult.Success;
     }
 
+    internal Task<List<GroupMemberDisplay>> GetAvailableMembersAsync(int id, int groupId, CancellationToken ct) =>
+        ActiveGroupMembers(groupId).Where(m => m.User.NormalizedUserName != null
+            && !db.ProjectMembers.Any(p => p.ProjectId == id && p.UserId == m.UserId && p.RemovedAt == null))
+            .OrderByDescending(m => m.IsManager).ThenBy(m => m.User.FullName)
+            .Select(m => new GroupMemberDisplay(m.UserId, m.User.FullName, m.IsManager, m.JoinedAt))
+            .ToListAsync(ct);
+
+    public async Task<WorkspaceResult> AddGroupMembersAsync(
+        int id, string userId, IReadOnlyList<string> memberUserIds, CancellationToken ct = default)
+    {
+        await using var transaction = await LockProjectAsync(id, ct);
+        var leader = await FindLeaderAsync(id, userId, ct);
+        if (leader is null) return WorkspaceResult.NotFound;
+        if (IsReadOnly(leader.Project)) return WorkspaceResult.ReadOnly;
+
+        var groupId = leader.Project.ProjectGroupId;
+        if (!await ActiveGroupMembers(groupId).AnyAsync(m => m.UserId == userId
+            && m.User.NormalizedUserName != null && m.Group.RosterConfirmed && m.Group.ArchivedAt == null, ct))
+            return WorkspaceResult.InvalidRoster;
+        if (await PeerEvaluationService.IsOpenAsync(db, id, ct)) return WorkspaceResult.EvaluationOpen;
+        if (memberUserIds.Count is 0 or > MemberLimit) return WorkspaceResult.InvalidRoster;
+
+        var candidates = await GetAvailableMembersAsync(id, groupId, ct);
+        var selected = candidates.Where(m => memberUserIds.Contains(m.UserId)).ToList();
+        if (selected.Count != memberUserIds.Count) return WorkspaceResult.InvalidRoster;
+        if (await ActiveMembers(id).CountAsync(ct) + selected.Count > MemberLimit) return WorkspaceResult.Full;
+
+        var formerMembers = await db.ProjectMembers.Where(m => m.ProjectId == id && m.RemovedAt != null
+            && memberUserIds.Contains(m.UserId)).ToDictionaryAsync(m => m.UserId, ct);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var candidate in selected)
+        {
+            if (!formerMembers.TryGetValue(candidate.UserId, out var member))
+            {
+                member = new ProjectMember { ProjectId = id, UserId = candidate.UserId };
+                db.ProjectMembers.Add(member);
+            }
+            member.JoinedAt = now;
+            member.RemovedAt = null;
+            member.IsLeader = false;
+            Log(leader, "MemberAdded", $"Added {candidate.Name} from the group to the project.", now);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return WorkspaceResult.Success;
+    }
+
     public async Task<WorkspaceResult> RemoveAsync(int id, int memberId, string userId, CancellationToken ct)
     {
         await using var transaction = await LockProjectAsync(id, ct);
@@ -366,7 +422,7 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return WorkspaceResult.NotFound;
         }
 
-        if (IsReadOnly(leader.Project))
+        if (await ProjectTaskService.IsReadOnlyAsync(db, leader.Project, ct))
         {
             return WorkspaceResult.ReadOnly;
         }
@@ -456,14 +512,13 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
             return archive ? WorkspaceResult.AlreadyArchived : WorkspaceResult.Success;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        var evaluation = await db.PeerEvaluations.FindAsync([id], ct);
+        var evaluation = await db.PeerEvaluations.AsNoTracking().SingleOrDefaultAsync(e => e.ProjectId == id, ct);
         if (evaluation is { ClosedAt: null })
-        {
-            evaluation.ClosedAt = now;
-            Log(leader, "PeerEvaluationClosed", "Closed peer evaluation when closing the project.", now);
-        }
+            return WorkspaceResult.EvaluationOpen;
+        if (!archive && evaluation is null && await ActiveMembers(id).AnyAsync(m => m.Id != leader.Id, ct))
+            return WorkspaceResult.EvaluationRequired;
 
+        var now = DateTimeOffset.UtcNow;
         if (archive)
         {
             project.ArchivedAt = now;
@@ -612,10 +667,12 @@ public enum WorkspaceResult
     Full,
     ReassignmentRequired,
     EvaluationOpen,
+    EvaluationRequired,
     Unavailable,
     RecipientNotRegistered,
     ProjectDeadlinePassed,
     AlreadyArchived,
     NotArchived,
-    GroupArchived
+    GroupArchived,
+    InvalidRoster
 }

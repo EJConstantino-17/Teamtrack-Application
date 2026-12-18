@@ -116,6 +116,8 @@ public sealed class AccountDeletionService(
             var groupMembers = await db.GroupMembers.Include(item => item.Group)
                 .Where(item => item.UserId == userId).ToListAsync(ct);
             var invitations = await PendingInvitations(db, user).ToListAsync(ct);
+            db.GroupInvitations.RemoveRange(await db.GroupInvitations.Where(invitation =>
+                invitation.RecipientId == userId || invitation.InvitedBy.UserId == userId).ToListAsync(ct));
             var now = DateTimeOffset.UtcNow;
 
             // Revoking received invitations also prevents a later new registration with
@@ -132,6 +134,7 @@ public sealed class AccountDeletionService(
             {
                 var assignments = await db.TaskAssignments.Where(item =>
                     departingMemberIds.Contains(item.ProjectMemberId)
+                    && !db.PeerEvaluations.Any(e => e.ProjectId == item.ProjectId && e.ClosedAt != null)
                     && item.UnassignedAt == null && item.Task.Status != ProjectTaskStatus.Done).ToListAsync(ct);
                 foreach (var assignment in assignments)
                 {
@@ -237,6 +240,7 @@ public sealed class AccountDeletionService(
                 db.TaskAssignments.Count(assignment => assignment.ProjectId == member.ProjectId
                     && assignment.ProjectMemberId == member.Id && assignment.UnassignedAt == null
                     && assignment.Task.Status != ProjectTaskStatus.Done
+                    && !db.PeerEvaluations.Any(e => e.ProjectId == member.ProjectId && e.ClosedAt != null)
                     && !db.TaskAssignments.Any(other => other.ProjectId == member.ProjectId
                         && other.ProjectTaskId == assignment.ProjectTaskId
                         && other.ProjectMemberId != member.Id && other.UnassignedAt == null
@@ -299,6 +303,8 @@ public sealed class AccountDeletionService(
             .Union(db.ProjectGroups.Where(group => group.CreatedById == user.Id).Select(group => group.Id))
             .Union(db.ProjectMembers.Where(member => member.UserId == user.Id).Select(member => member.Project.ProjectGroupId))
             .Union(PendingInvitations(db, user).Select(invitation => invitation.Project.ProjectGroupId))
+            .Union(db.GroupInvitations.Where(invitation => invitation.RecipientId == user.Id)
+                .Select(invitation => invitation.InvitedBy.GroupId))
             .OrderBy(id => id).ToListAsync(ct);
 
     private static Task<int> LockAsync(ApplicationDbContext db, string resource, CancellationToken ct) =>

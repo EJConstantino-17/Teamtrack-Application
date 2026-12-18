@@ -64,7 +64,7 @@
                 @if (group.NeedsRosterReview)
                 {
                     <p class="form-text">These candidates were saved from this group's earlier projects when group rosters were introduced. A manager must choose and confirm up to 12 current members before the group is used for new projects. Unselected people keep their existing project memberships.</p>
-                    <p class="form-text">Later project-only invitations do not add roster candidates. After confirming the roster, add other teammates through invitations that explicitly include group membership.</p>
+                    <p class="form-text">After confirming the roster, use Manage group to invite more teammates.</p>
                     @if (group.IsManager && !group.IsArchived)
                     {
                         <form asp-controller="Groups" asp-action="ConfirmRoster" asp-route-id="@group.Id" method="post"
@@ -107,7 +107,7 @@
                 }
                 else
                 {
-                    <p class="form-text">These members will be included in future projects. Removing a member from this group does not remove them from any existing project. New members join this roster through invitations that include group membership; project-only invitations leave it unchanged.</p>
+                    <p class="form-text">New projects include everyone on this roster. Project leaders can add group members to existing projects from Project details. Removing someone here does not remove them from existing projects.</p>
                     <ul class="group-roster">
                         @foreach (var member in group.Members)
                         {
@@ -153,6 +153,27 @@
             {
                 <section class="project-panel group-settings" aria-labelledby="group-settings-heading">
                     <h2 id="group-settings-heading">Manage group</h2>
+                    <details open>
+                        <summary>Invite a teammate</summary>
+                        @if (!group.CanCreate)
+                        {
+                            <p class="form-text">@(group.IsArchived ? "Restore the group first." : "Confirm the roster first.")</p>
+                        }
+                        else if (group.MemberCount >= GroupLimits.MemberLimit)
+                        {
+                            <p class="form-text">All @GroupLimits.MemberLimit group spots are filled.</p>
+                        }
+                        else
+                        {
+                            <form asp-action="Invite" asp-route-id="@group.Id" method="post" class="mt-3">
+                                <label class="form-label" for="recipient">Email or username</label>
+                                @Html.TextBox("recipient", null, new { @class = "form-control", maxlength = 256, required = "required",
+                                    autocomplete = "off", spellcheck = "false", aria_describedby = "group-invite-help" })
+                                <p class="form-text" id="group-invite-help">Use a registered TeamTrack account. They have seven days to accept in My Tracks. Joining gives them access to future projects only.</p>
+                                <button class="btn btn-sm btn-primary" type="submit">Send invitation</button>
+                            </form>
+                        }
+                    </details>
                     <details open="@renameInvalid">
                         <summary>Rename group</summary>
                         <form asp-controller="Groups" asp-action="Rename" asp-route-id="@group.Id" method="post">
