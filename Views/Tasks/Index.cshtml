@@ -1,0 +1,275 @@
+@model TaskWorkspace
+@using TeamTrack.Services
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@inject IModelMetadataProvider TaskFormMetadata
+@{
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = Model.ProjectId;
+    ViewData["Title"] = "Tasks and deadlines";
+    ViewData["WorkspacePaneClass"] = "tasks-workspace task-deliverables-workspace";
+    var canCreate = Model.IsLeader && !Model.IsReadOnly;
+    var myOpenTasks = Model.Tasks.Where(task => task.AssignedToMe && task.Status != ProjectTaskStatus.Done).ToArray();
+    var overdueCount = myOpenTasks.Count(task => task.Deadline < Model.Now);
+    var upcomingCount = myOpenTasks.Count(task => task.Deadline >= Model.Now && task.Deadline <= Model.Now.AddDays(2));
+    var filters = new[]
+    {
+        (Key: "all", Label: "All", Count: Model.Tasks.Count),
+        (Key: "InProgress", Label: "In progress", Count: Model.Tasks.Count(task => task.Status == ProjectTaskStatus.InProgress)),
+        (Key: "ForReview", Label: "For review", Count: Model.Tasks.Count(task => task.Status == ProjectTaskStatus.ForReview)),
+        (Key: "NotStarted", Label: "Not started", Count: Model.Tasks.Count(task => task.Status == ProjectTaskStatus.NotStarted)),
+        (Key: "Done", Label: "Done", Count: Model.Tasks.Count(task => task.Status == ProjectTaskStatus.Done))
+    };
+    string DisplayTime(DateTimeOffset value) => value.ToOffset(ProjectTaskService.DeadlineOffset).ToString("MMM d, yyyy · h:mm tt");
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/task-deliverables.css" asp-append-version="true" />
+}
+
+<header class="dashboard-header">
+    <div>
+        <h1>Tasks</h1>
+        <p class="text-body-secondary mb-0">@Model.ProjectTitle</p>
+    </div>
+</header>
+
+@if (TempData["TaskNotice"] is string notice)
+{
+    <p class="alert alert-info" role="status">@notice</p>
+}
+@if (Model.IsReadOnly)
+{
+    <p class="alert alert-secondary">Tasks and deliverables are read-only. You can still view its tasks and submitted work.</p>
+}
+@if (overdueCount > 0 || upcomingCount > 0)
+{
+    <p class="alert alert-warning">Your tasks: @overdueCount overdue, @upcomingCount due in the next 48 hours.</p>
+}
+
+<div class="workspace-feature-grid @(canCreate ? "workspace-feature-split" : null)">
+    <section class="dashboard-card tasks-list-panel" aria-labelledby="project-tasks-heading">
+        <div class="task-list-heading">
+            <h2 id="project-tasks-heading">Project tasks</h2>
+            <span class="text-body-secondary">@Model.Tasks.Count @(Model.Tasks.Count == 1 ? "task" : "tasks")</span>
+        </div>
+        <p class="task-list-help">Expand a task to view details, submit your work, or review its progress.</p>
+        @if (Model.Tasks.Count == 0)
+        {
+            <p class="mb-0">No tasks have been created for this project yet.</p>
+        }
+        else
+        {
+            <div class="workspace-filters" aria-label="Filter tasks by status" data-task-filters hidden>
+                @foreach (var filter in filters)
+                {
+                    <button type="button" data-task-filter="@filter.Key" aria-pressed="@(filter.Key == "all" ? "true" : "false")">@filter.Label @filter.Count</button>
+                }
+            </div>
+            <div class="task-card-list" data-task-list>
+                @foreach (var task in Model.Tasks)
+                {
+                    var overdue = task.Status != ProjectTaskStatus.Done && task.Deadline < Model.Now;
+                    var editable = !Model.IsReadOnly && task.Status is ProjectTaskStatus.NotStarted or ProjectTaskStatus.InProgress;
+                    var canSubmit = editable && task.AssignedToMe;
+                    var reviewable = Model.IsLeader && !Model.IsReadOnly && task.Status == ProjectTaskStatus.ForReview;
+                    var statusStyle = task.Status switch
+                    {
+                        ProjectTaskStatus.ForReview => "dashboard-date-soon",
+                        ProjectTaskStatus.InProgress => "workspace-status-progress",
+                        ProjectTaskStatus.Done => "workspace-status-done",
+                        _ => ""
+                    };
+                    <details id="task-@task.Id" class="task-card" data-task-status="@task.Status" open="@(Model.ExpandedTaskId == task.Id)">
+                        <summary class="task-card-summary">
+                            <span class="task-card-label">
+                                <strong>@task.Title</strong>
+                                <span class="task-assignees">@(task.Assignees.Count == 0 ? "No current assignees" : string.Join(", ", task.Assignees))</span>
+                                @if (task.AssignedToMe)
+                                {
+                                    <small class="task-assigned-to-you">Assigned to you</small>
+                                }
+                            </span>
+                            <span class="task-summary-deadline">
+                                <small>Deadline · PHT</small>
+                                <time datetime="@task.Deadline.ToString("O")" title="@DisplayTime(task.Deadline) Philippine time (UTC+08:00)">@task.Deadline.ToOffset(ProjectTaskService.DeadlineOffset).ToString("MMM d, h:mm tt")</time>
+                            </span>
+                            <span class="task-summary-badges">
+                                <span class="dashboard-date @statusStyle">@task.StatusLabel</span>
+                                @if (overdue)
+                                {
+                                    <span class="dashboard-date dashboard-date-overdue">Overdue</span>
+                                }
+                            </span>
+                            <span class="task-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="task-card-body">
+                            <section class="task-detail-section" aria-labelledby="task-details-@task.Id">
+                                <h3 id="task-details-@task.Id">Task details</h3>
+                                <p class="task-description">@(string.IsNullOrWhiteSpace(task.Description) ? "No description provided." : task.Description)</p>
+                                <dl class="task-detail-meta">
+                                    <div><dt>Deadline</dt><dd><time datetime="@task.Deadline.ToString("O")">@DisplayTime(task.Deadline)</time><small>Philippine time (UTC+08:00)</small></dd></div>
+                                    <div><dt>Priority</dt><dd>@(string.IsNullOrWhiteSpace(task.Priority) ? "Not set" : task.Priority)</dd></div>
+                                </dl>
+                                @if (editable && Model.IsLeader)
+                                {
+                                    <div class="task-actions">
+                                        <a asp-controller="Tasks" asp-action="Edit" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" class="btn btn-sm btn-outline-secondary">Edit task</a>
+                                    </div>
+                                }
+                            </section>
+
+                            @if (task.ReturnedForRevisionAt is DateTimeOffset returnedAt)
+                            {
+                                <section class="task-detail-section task-revision-request" aria-labelledby="task-revision-heading-@task.Id">
+                                    <div class="task-section-heading">
+                                        <h3 id="task-revision-heading-@task.Id">Latest revision request</h3>
+                                        <time class="task-deliverable-meta" datetime="@returnedAt.ToString("O")">@DisplayTime(returnedAt) PHT</time>
+                                    </div>
+                                    <p class="task-revision-notes">@(string.IsNullOrWhiteSpace(task.RevisionNotes) ? "The leader requested a revision without additional notes." : task.RevisionNotes)</p>
+                                </section>
+                            }
+
+                            <section class="task-detail-section" aria-labelledby="task-submissions-@task.Id">
+                                <div class="task-section-heading">
+                                    <h3 id="task-submissions-@task.Id">@(Model.IsLeader ? "Submitted work" : "Your submitted work")</h3>
+                                    <span class="text-body-secondary">@task.Deliverables.Count @(task.Deliverables.Count == 1 ? "submission" : "submissions")</span>
+                                </div>
+                                @if (task.Deliverables.Count == 0)
+                                {
+                                    <p class="text-body-secondary mb-0">@(Model.IsLeader ? "No deliverables submitted for this task yet." : "You have not submitted a deliverable for this task.")</p>
+                                }
+                                else
+                                {
+                                    <ul class="task-deliverable-history">
+                                        @foreach (var item in task.Deliverables)
+                                        {
+                                            <li>
+                                                <div class="task-deliverable-heading">
+                                                    @if (item.FileName is not null)
+                                                    {
+                                                        <a asp-controller="Contributions" asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-id="@item.Id">@item.FileName</a>
+                                                    }
+                                                    else if (item.LinkUrl is not null && Uri.TryCreate(item.LinkUrl, UriKind.Absolute, out var link)
+                                                        && link.Scheme is "http" or "https" && !string.IsNullOrEmpty(link.Host) && string.IsNullOrEmpty(link.UserInfo))
+                                                    {
+                                                        <a href="@link.AbsoluteUri" target="_blank" rel="noopener noreferrer">Open deliverable link<span class="visually-hidden"> (opens in a new tab)</span></a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <strong>Deliverable</strong>
+                                                    }
+                                                    <span class="task-deliverable-timing @(item.IsLate == true ? "task-deliverable-late" : null)">@(item.IsLate switch { true => "Late", false => "On time", null => "Submitted" })</span>
+                                                </div>
+                                                <p class="task-deliverable-meta">@(item.IsMine ? "You" : item.SubmittedByName) · <time datetime="@item.SubmittedAt.ToString("O")">@DisplayTime(item.SubmittedAt)</time> PHT</p>
+                                                @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                                {
+                                                    <p class="task-deliverable-notes">@item.Notes</p>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </section>
+
+                            @if (canSubmit)
+                            {
+                                var input = Model.ExpandedTaskId == task.Id && Model.DeliverableInput is not null
+                                    ? Model.DeliverableInput : new SubmitDeliverableInput();
+                                var formData = new ViewDataDictionary<SubmitDeliverableInput>(TaskFormMetadata, new ModelStateDictionary())
+                                {
+                                    TemplateInfo = { HtmlFieldPrefix = "Deliverable" },
+                                    ["DeliverableProjectId"] = Model.ProjectId,
+                                    ["DeliverableTaskId"] = task.Id,
+                                    ["DeliverableTaskTitle"] = task.Title,
+                                    ["DeliverableTaskStatus"] = task.Status,
+                                    ["DeliverableHasSubmittedWork"] = task.HasSubmittedWork
+                                };
+                                if (Model.ExpandedTaskId == task.Id && Model.DeliverableInput is not null)
+                                {
+                                    formData.ModelState.Merge(ViewData.ModelState);
+                                }
+                                <section class="task-detail-section task-submit-section" aria-labelledby="task-submit-heading-@task.Id">
+                                    <h3 id="task-submit-heading-@task.Id">Submit deliverable</h3>
+                                    @if (overdue)
+                                    {
+                                        <p class="task-late-notice">The deadline has passed. You can still submit; it will be recorded as late.</p>
+                                    }
+                                    <partial name="_TaskDeliverableForm" model="input" view-data="formData" />
+                                </section>
+                            }
+                            else if (!Model.IsReadOnly && task.Status == ProjectTaskStatus.ForReview)
+                            {
+                                <section class="task-detail-section task-review-section" aria-labelledby="task-review-heading-@task.Id">
+                                    <h3 id="task-review-heading-@task.Id">Ready for review</h3>
+                                    <p class="mb-0">Submissions are paused while the task is under review. The leader can approve it or return it for revision.</p>
+                                    @if (reviewable)
+                                    {
+                                        <div class="task-review-actions">
+                                            <form asp-controller="Tasks" asp-action="Review" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" method="post">
+                                                <input type="hidden" name="approve" value="true" />
+                                                <button type="submit" class="btn btn-sm btn-primary">Approve task</button>
+                                            </form>
+                                            <form id="task-return-form-@task.Id" asp-controller="Tasks" asp-action="Review" asp-route-projectId="@Model.ProjectId" asp-route-id="@task.Id" method="post"
+                                                  data-task-workflow-return data-task-title="@task.Title">
+                                                <input type="hidden" name="approve" value="false" />
+                                                <input type="hidden" name="confirmed" value="false" />
+                                                <input type="hidden" name="revisionNotes" value="" />
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary">Return for revision</button>
+                                            </form>
+                                        </div>
+                                    }
+                                </section>
+                            }
+                            else if (task.Status == ProjectTaskStatus.Done)
+                            {
+                                <p class="task-locked-notice">This task is Done. Its details and submitted work remain available for reference.</p>
+                            }
+                            else if (!Model.IsReadOnly && !task.AssignedToMe)
+                            {
+                                <p class="task-locked-notice">Only members currently assigned to this task can submit work or update its status.</p>
+                            }
+                        </div>
+                    </details>
+                }
+                <p class="task-filter-empty" data-task-empty role="status" hidden>No tasks match this status.</p>
+            </div>
+        }
+    </section>
+
+    @if (canCreate)
+    {
+        <section class="dashboard-card task-create-panel" aria-labelledby="task-create-heading">
+            <h2 id="task-create-heading" class="mb-2">Create a task</h2>
+            <partial name="_TaskForm" model="new EditTaskInput()" />
+        </section>
+    }
+</div>
+
+<dialog id="task-workflow-dialog" class="task-workflow-dialog" aria-labelledby="task-workflow-dialog-title" aria-describedby="task-workflow-dialog-message" data-task-workflow-dialog>
+    <form method="dialog" data-workflow-dialog-form>
+        <h2 id="task-workflow-dialog-title" data-workflow-dialog-title>Confirm task action</h2>
+        <p class="task-workflow-dialog-task" data-workflow-dialog-task></p>
+        <p id="task-workflow-dialog-message" data-workflow-dialog-message></p>
+        <div data-workflow-revision-fields hidden>
+            <label for="task-workflow-revision-notes" class="form-label">Revision notes <span class="text-body-secondary">(optional)</span></label>
+            <textarea id="task-workflow-revision-notes" class="form-control" rows="4" maxlength="@TaskWorkflowRules.MaxRevisionNotesLength"
+                      placeholder="Tell the assignees what needs to change." aria-describedby="task-workflow-revision-help task-workflow-dialog-error" data-workflow-revision-notes></textarea>
+            <p id="task-workflow-revision-help" class="task-field-help">Up to @TaskWorkflowRules.MaxRevisionNotesLength characters. These notes appear in the task.</p>
+        </div>
+        <p id="task-workflow-dialog-error" class="text-danger task-field-error" role="alert" data-workflow-dialog-error></p>
+        <div class="task-workflow-dialog-actions">
+            <button type="button" class="btn btn-outline-secondary" data-workflow-dialog-cancel>Cancel</button>
+            <button type="submit" class="btn btn-primary" data-workflow-dialog-confirm>Confirm</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/task-assignees.js" asp-append-version="true"></script>
+    <script src="~/js/task-deadline.js" asp-append-version="true"></script>
+    <script src="~/js/task-filters.js" asp-append-version="true"></script>
+    <script src="~/js/deliverable-upload.js" asp-append-version="true"></script>
+    <script src="~/js/task-workflow.js" asp-append-version="true"></script>
+}

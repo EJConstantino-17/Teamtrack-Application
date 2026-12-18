@@ -1,0 +1,116 @@
+@model ActivityHistoryPage
+@using System.Globalization
+@using System.Text.RegularExpressions
+@using TeamTrack.Services
+@{
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = Model.ProjectId;
+    ViewData["WorkspacePaneClass"] = "history-workspace";
+    ViewData["Title"] = "Activity history";
+    string DateValue(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    string EventLabel(string value) => Regex.Replace(value, "(?<=[a-z0-9])(?=[A-Z])", " ");
+    string EventStyle(string value) => value switch
+    {
+        "DeliverableSubmitted" => "dashboard-date-soon",
+        "TaskDeadlineChanged" => "workspace-status-progress",
+        "TaskDeleted" => "dashboard-date-overdue",
+        _ when value.StartsWith("Task", StringComparison.Ordinal) => "workspace-status-done",
+        _ => ""
+    };
+}
+
+<header class="dashboard-header">
+    <div><h1>Activity history</h1><p class="text-body-secondary mb-0">A record of project updates, submissions, and changes.</p></div>
+</header>
+
+<section class="dashboard-card history-panel" aria-label="Project activity records">
+<form asp-action="Index" method="get" class="history-filters" data-history-filters aria-label="Filter activity history">
+        <input type="hidden" name="projectId" value="@Model.ProjectId" />
+        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        <div class="row g-2">
+            <div class="col-sm-6 col-lg-3">
+                <label for="memberId" class="form-label">Member</label>
+                <select id="memberId" name="memberId" class="form-select">
+                    <option value="">All members</option>
+                    @foreach (var member in Model.Members)
+                    {
+                        <option value="@member.Id" selected="@(Model.Filter.MemberId == member.Id)">@member.Name@(member.IsFormer ? " (former member)" : "")</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="eventType" class="form-label">Activity type</label>
+                <select id="eventType" name="eventType" class="form-select">
+                    <option value="">All activity types</option>
+                    @foreach (var type in Model.EventTypes)
+                    {
+                        <option value="@type" selected="@(Model.Filter.EventType == type)">@EventLabel(type)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="from" class="form-label">From date</label>
+                <input id="from" name="from" type="date" value="@DateValue(Model.Filter.From)" class="form-control" />
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="to" class="form-label">To date</label>
+                <input id="to" name="to" type="date" value="@DateValue(Model.Filter.To)" class="form-control" />
+            </div>
+        </div>
+        <noscript>
+            <button type="submit" class="btn btn-sm btn-primary mt-2">Apply filters</button>
+        </noscript>
+</form>
+
+@if (Model.Entries.Count == 0)
+{
+    <p>No activity found.</p>
+}
+else
+{
+    <div class="table-responsive history-scroll" role="region" aria-label="Scrollable activity history" tabindex="0">
+        <table class="table workspace-table history-table">
+            <thead>
+                <tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What happened</th><th scope="col">Type</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Entries)
+                {
+                    var local = item.OccurredAt.ToOffset(ProjectTaskService.DeadlineOffset);
+                    <tr>
+                        <td><time datetime="@local.ToString("O")" title="Philippine time (UTC+08:00)">@local.ToString("MMM d, yyyy HH:mm")</time></td>
+                        <th scope="row">@item.ActorName</th>
+                        <td class="text-break">@item.Description</td>
+                        <td><span class="dashboard-date @EventStyle(item.EventType)">@EventLabel(item.EventType)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Activity history pages" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        @if (Model.Page > 1)
+        {
+            <a asp-action="Index" asp-route-projectId="@Model.ProjectId" asp-route-page="@(Model.Page - 1)"
+               asp-route-memberId="@Model.Filter.MemberId" asp-route-eventType="@Model.Filter.EventType"
+               asp-route-from="@DateValue(Model.Filter.From)" asp-route-to="@DateValue(Model.Filter.To)"
+               class="btn btn-sm btn-outline-secondary">Previous</a>
+        }
+        <span>Page @Model.Page of @Model.TotalPages</span>
+        @if (Model.Page < Model.TotalPages)
+        {
+            <a asp-action="Index" asp-route-projectId="@Model.ProjectId" asp-route-page="@(Model.Page + 1)"
+               asp-route-memberId="@Model.Filter.MemberId" asp-route-eventType="@Model.Filter.EventType"
+               asp-route-from="@DateValue(Model.Filter.From)" asp-route-to="@DateValue(Model.Filter.To)"
+               class="btn btn-sm btn-outline-secondary">Next</a>
+        }
+    </nav>
+}
+</section>
+
+@section Scripts {
+    <script src="~/js/activity-history-filters.js" asp-append-version="true"></script>
+}

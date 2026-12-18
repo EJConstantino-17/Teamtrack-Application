@@ -1,0 +1,63 @@
+@model CreateProjectInput
+@{
+    ViewData["Title"] = "Create project";
+    var today = CreateProjectInput.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var group = ViewData["SelectedGroup"] as GroupChoice;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
+}
+<a asp-action="Index" asp-route-groupId="@Model.GroupId" class="btn btn-outline-primary btn-sm project-back mb-2">My Tracks</a>
+<header class="project-heading"><h1>Create project</h1></header>
+<form asp-action="Create" method="post" class="project-panel project-form-panel group-create-form">
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <input type="hidden" asp-for="GroupId" />
+    <div class="mb-3">
+        <label for="selected-group" class="form-label">Group name</label>
+        <input id="selected-group" class="form-control group-locked-name" value="@(group?.Name)" readonly />
+        <p class="form-text">Projects belong to the selected group. To use another group, return to My Tracks.</p>
+    </div>
+    @if (group is not null)
+    {
+        <section class="group-roster-preview mb-4" aria-labelledby="group-preview-heading">
+            <h2 id="group-preview-heading">Members in this project (@group.MemberCount)</h2>
+            <p class="form-text">All current group members will join this new project. You will be its initial project leader. Existing project memberships and leaders stay unchanged.</p>
+            <ul class="group-roster group-roster-compact">
+                @foreach (var member in group.Members)
+                {
+                    <li><span>@member.Name</span><span class="group-member-role">@(member.IsManager ? "Group leader" : "Member")</span></li>
+                }
+            </ul>
+        </section>
+    }
+    <div class="mb-3">
+        <label asp-for="Title" class="form-label"></label>
+        <input asp-for="Title" class="form-control" maxlength="150" autofocus />
+        <span asp-validation-for="Title" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description" class="form-control" rows="4" maxlength="2000"></textarea>
+        <span asp-validation-for="Description" class="text-danger"></span>
+    </div>
+    <div class="row">
+        <div class="col-sm-6 mb-3">
+            <label asp-for="StartDate" class="form-label"></label>
+            <input asp-for="StartDate" type="date" min="@today" class="form-control" />
+            <span asp-validation-for="StartDate" class="text-danger"></span>
+        </div>
+        <div class="col-sm-6 mb-3">
+            <label asp-for="TargetEndDate" class="form-label"></label>
+            <input asp-for="TargetEndDate" type="date" min="@today" class="form-control" />
+            <span asp-validation-for="TargetEndDate" class="text-danger"></span>
+        </div>
+    </div>
+    <div class="project-actions">
+        <button type="submit" class="btn btn-primary">Create project</button>
+        <a asp-action="Index" asp-route-groupId="@Model.GroupId" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+</form>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/project-dates.js" asp-append-version="true"></script>
+}
