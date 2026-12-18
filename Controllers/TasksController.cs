@@ -130,6 +130,21 @@ public class TasksController(
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(
+        int projectId, int id, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest();
+        }
+
+        var result = await tasks.DeleteAsync(
+            projectId, id, UserId, ct);
+
+        return Respond(projectId, result, "Task deleted successfully.");
+    }
+    [HttpPost]
     public async Task<IActionResult> Status(int projectId, int id, [FromForm] ProjectTaskStatus? status,
         CancellationToken ct, [FromForm] bool confirmed = false)
     {
@@ -402,6 +417,13 @@ public class TasksController(
         ViewData["Assignees"] = new MultiSelectList(members, "Id", "FullName");
         ViewData["ProjectId"] = actor.ProjectId;
         ViewData["TaskId"] = id;
+        ViewData["CanDeleteTask"] = id.HasValue
+            && !ProjectWorkspaceService.IsReadOnly(actor.Project)
+            && await db.GroupMembers.AnyAsync(member =>
+                member.GroupId == actor.Project.ProjectGroupId
+                && member.UserId == actor.UserId
+                && member.IsManager
+                && member.RemovedAt == null, ct);
     }
 
     private async Task<bool> SendAssignmentNoticesAsync(EditTaskInput input, string[] emails)

@@ -5,6 +5,10 @@
     ViewData["Title"] = ViewData["TaskId"] is null ? "Create task" : "Edit task";
 }
 
+@section Styles {
+    <link rel="stylesheet" href="~/css/task-deliverables.css" asp-append-version="true" />
+}
+
 <header class="dashboard-header"><h1>@ViewData["Title"]</h1></header>
 <section class="dashboard-card project-form-panel">
     <partial name="_TaskForm" model="Model" />
