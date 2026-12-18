@@ -122,16 +122,110 @@ public class TasksController(
     }
 
     [HttpPost]
-    public async Task<IActionResult> Status(int projectId, int id, [FromForm] ProjectTaskStatus? status, CancellationToken ct) =>
-        !ModelState.IsValid || status is null ? BadRequest()
-            : Respond(projectId, await tasks.UpdateStatusAsync(projectId, id, UserId, status.Value, ct),
-                "Task status updated.", id);
+    public async Task<IActionResult> Status(int projectId, int id, [FromForm] ProjectTaskStatus? status,
+        CancellationToken ct, [FromForm] bool confirmed = false)
+    {
+        if (!ModelState.IsValid || status is null)
+        {
+            return BadRequest();
+        }
+
+        if (status == ProjectTaskStatus.ForReview && !confirmed)
+        {
+            var actor = await FindMembershipAsync(projectId, ct);
+            if (actor is null)
+            {
+                return NotFound();
+            }
+            if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+            {
+                return Respond(projectId, TaskResult.ReadOnly, string.Empty, id);
+            }
+
+            var task = await db.TaskAssignments.AsNoTracking()
+                .Where(assignment => assignment.ProjectId == projectId && assignment.ProjectTaskId == id
+                    && assignment.ProjectMemberId == actor.Id && assignment.UnassignedAt == null
+                    && assignment.Task.ProjectId == projectId)
+                .Select(assignment => assignment.Task).SingleOrDefaultAsync(ct);
+            if (task is null)
+            {
+                return NotFound();
+            }
+            if (!TaskWorkflowRules.CanChangeStatus(task.Status, status.Value, hasSubmittedWork: false))
+            {
+                return Respond(projectId, TaskResult.InvalidStatus, string.Empty, id);
+            }
+
+            // This fallback also requires confirmation when JavaScript is unavailable.
+            // The confirmed POST rechecks authorization/status under the service lock.
+            return View("ConfirmWorkflow", new TaskWorkflowConfirmation(projectId, id, task.Title, false, null));
+        }
+
+        var result = await tasks.UpdateStatusAsync(projectId, id, UserId, status.Value, ct);
+        if (result == TaskResult.InvalidStatus && status == ProjectTaskStatus.NotStarted)
+        {
+            TempData["TaskNotice"] = "Not started is unavailable once work has been submitted, or while the task is under review or done.";
+            return RedirectToTask(projectId, id);
+        }
+        return Respond(projectId, result, status == ProjectTaskStatus.ForReview
+            ? "Task sent for review. Further submissions are paused until the leader returns it for revision."
+            : "Task status updated.", id);
+    }
 
     [HttpPost]
-    public async Task<IActionResult> Review(int projectId, int id, [FromForm] bool? approve, CancellationToken ct) =>
-        !ModelState.IsValid || approve is null ? BadRequest()
-            : Respond(projectId, await tasks.ReviewAsync(projectId, id, UserId, approve.Value, ct),
-                approve.Value ? "Task approved." : "Task returned to in progress.", id);
+    public async Task<IActionResult> Review(int projectId, int id, [FromForm] bool? approve,
+        CancellationToken ct, [FromForm] string? revisionNotes = null, [FromForm] bool confirmed = false)
+    {
+        if (!ModelState.IsValid || approve is null)
+        {
+            return BadRequest();
+        }
+
+        if (approve.Value)
+        {
+            return Respond(projectId, await tasks.ReviewAsync(projectId, id, UserId, true, ct),
+                "Task approved.", id);
+        }
+
+        var actor = await FindMembershipAsync(projectId, ct);
+        if (actor?.IsLeader != true)
+        {
+            return NotFound();
+        }
+        if (ProjectWorkspaceService.IsReadOnly(actor.Project))
+        {
+            return Respond(projectId, TaskResult.ReadOnly, string.Empty, id);
+        }
+        var task = await db.ProjectTasks.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.ProjectId == projectId && item.Id == id, ct);
+        if (task is null)
+        {
+            return NotFound();
+        }
+        if (task.Status != ProjectTaskStatus.ForReview)
+        {
+            return Respond(projectId, TaskResult.InvalidStatus, string.Empty, id);
+        }
+
+        if (!TaskWorkflowRules.AreRevisionNotesValid(revisionNotes))
+        {
+            ModelState.AddModelError(nameof(TaskWorkflowConfirmation.RevisionNotes),
+                "Revision notes must be 1,000 characters or fewer.");
+        }
+        if (!confirmed || !ModelState.IsValid)
+        {
+            return View("ConfirmWorkflow", new TaskWorkflowConfirmation(projectId, id, task.Title, true, revisionNotes));
+        }
+
+        var result = await tasks.ReviewAsync(projectId, id, UserId, false, ct, revisionNotes);
+        if (result == TaskResult.InvalidRevisionNotes)
+        {
+            ModelState.AddModelError(nameof(TaskWorkflowConfirmation.RevisionNotes),
+                "Revision notes must be 1,000 characters or fewer.");
+            return View("ConfirmWorkflow", new TaskWorkflowConfirmation(projectId, id, task.Title, true, revisionNotes));
+        }
+        return Respond(projectId, result, "Task returned to in progress. The revision request is available inside the task.", id);
+    }
 
     [HttpPost]
     [RequestSizeLimit(SubmitDeliverableInput.MaxFileBytes + 64 * 1024)]
@@ -191,7 +285,7 @@ public class TasksController(
                 {
                     case SubmissionResult.Success:
                         return Respond(projectId, TaskResult.Success,
-                            "Deliverable submitted. When all assignees are ready, set the task to For review for the leader's approval.", id);
+                            "Deliverable submitted. The task is now in progress. When all assignees are ready, send it for review.", id);
                     case SubmissionResult.NotFound:
                         return NotFound();
                     case SubmissionResult.ReadOnly:
@@ -230,6 +324,8 @@ public class TasksController(
             .Select(task => new
             {
                 Task = task,
+                HasSubmittedWork = db.Deliverables.Any(deliverable =>
+                    deliverable.ProjectId == projectId && deliverable.ProjectTaskId == task.Id),
                 Assignments = db.TaskAssignments
                     .Where(assignment => assignment.ProjectId == projectId && assignment.ProjectTaskId == task.Id
                         && assignment.UnassignedAt == null
@@ -266,7 +362,10 @@ public class TasksController(
             item.Assignments.Select(assignment => assignment.FullName).ToArray(),
             item.Assignments.Any(assignment => assignment.ProjectMemberId == actor.Id))
         {
-            Deliverables = byTask[item.Task.Id].ToArray()
+            Deliverables = byTask[item.Task.Id].ToArray(),
+            HasSubmittedWork = item.HasSubmittedWork,
+            RevisionNotes = item.Task.RevisionNotes,
+            ReturnedForRevisionAt = item.Task.ReturnedForRevisionAt?.ToOffset(ProjectTaskService.DeadlineOffset)
         }).ToArray();
 
         if (actor.IsLeader && !ProjectWorkspaceService.IsReadOnly(actor.Project))

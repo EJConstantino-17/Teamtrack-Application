@@ -134,8 +134,9 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
             return TaskResult.ReadOnly;
         }
 
-        if (task.Status is ProjectTaskStatus.ForReview or ProjectTaskStatus.Done
-            || status is not (ProjectTaskStatus.NotStarted or ProjectTaskStatus.InProgress or ProjectTaskStatus.ForReview))
+        var hasSubmittedWork = status == ProjectTaskStatus.NotStarted
+            && await db.Deliverables.AnyAsync(item => item.ProjectId == projectId && item.ProjectTaskId == taskId, ct);
+        if (!TaskWorkflowRules.CanChangeStatus(task.Status, status, hasSubmittedWork))
         {
             return TaskResult.InvalidStatus;
         }
@@ -153,7 +154,8 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
         return TaskResult.Success;
     }
 
-    public async Task<TaskResult> ReviewAsync(int projectId, int taskId, string userId, bool approve, CancellationToken ct)
+    public async Task<TaskResult> ReviewAsync(int projectId, int taskId, string userId, bool approve,
+        CancellationToken ct, string? revisionNotes = null)
     {
         await using var transaction = await workspaces.LockProjectAsync(projectId, ct);
         var actor = await FindActorAsync(projectId, userId, ct);
@@ -178,6 +180,11 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
             return TaskResult.InvalidStatus;
         }
 
+        if (!approve && !TaskWorkflowRules.AreRevisionNotesValid(revisionNotes))
+        {
+            return TaskResult.InvalidRevisionNotes;
+        }
+
         var now = DateTimeOffset.UtcNow;
         task.Status = approve ? ProjectTaskStatus.Done : ProjectTaskStatus.InProgress;
         if (approve)
@@ -192,9 +199,16 @@ public sealed class ProjectTaskService(ApplicationDbContext db, ProjectWorkspace
                 assignment.CompletedAt = now;
             }
         }
+        else
+        {
+            task.RevisionNotes = TaskWorkflowRules.NormalizeRevisionNotes(revisionNotes);
+            task.ReturnedForRevisionAt = now;
+        }
 
         workspaces.Log(actor, approve ? "TaskApproved" : "TaskReturned",
-            approve ? $"Approved “{task.Title}” as done." : $"Returned “{task.Title}” to in progress.", now);
+            approve ? $"Approved “{task.Title}” as done."
+                : $"Returned “{task.Title}” to in progress."
+                    + (task.RevisionNotes is null ? string.Empty : $" Revision notes: {task.RevisionNotes}"), now);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return TaskResult.Success;
@@ -212,5 +226,6 @@ public enum TaskResult
     NotFound,
     ReadOnly,
     InvalidStatus,
-    InvalidAssignees
+    InvalidAssignees,
+    InvalidRevisionNotes
 }

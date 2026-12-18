@@ -26,6 +26,11 @@ public class ProjectTask
     public string? Priority { get; set; }
     public DateTimeOffset Deadline { get; set; }
     public ProjectTaskStatus Status { get; set; }
+
+    [MaxLength(1000)]
+    public string? RevisionNotes { get; set; }
+    public DateTimeOffset? ReturnedForRevisionAt { get; set; }
+
     public DateTimeOffset? ApprovedAt { get; set; }
     public int? ApprovedByMemberId { get; set; }
     public ProjectMember? ApprovedBy { get; set; }

@@ -127,6 +127,7 @@ public sealed class TaskDeliverableIntegrationTests
     public void ResetFailureInjection()
     {
         failure.ProjectId = null;
+        failure.ReturnProjectId = null;
         failure.WasTriggered = false;
     }
 
@@ -167,7 +168,7 @@ public sealed class TaskDeliverableIntegrationTests
 
     [TestCase(ProjectTaskStatus.NotStarted)]
     [TestCase(ProjectTaskStatus.InProgress)]
-    public async Task SubmitLink_AssigneeRecordsTaskEvidenceWithoutCompletingOrSendingTheTaskForReview(
+    public async Task SubmitLink_AutomaticallyStartsWorkWithoutCompletingOrSendingTheTaskForReview(
         ProjectTaskStatus startingStatus)
     {
         // Arrange
@@ -188,6 +189,8 @@ public sealed class TaskDeliverableIntegrationTests
             .SingleAsync(item => item.ProjectId == seed.ProjectId && item.EventType == "DeliverableSubmitted"));
         var completedAssignments = await WithDbAsync(db => db.TaskAssignments.CountAsync(item =>
             item.ProjectId == seed.ProjectId && item.CompletedAt != null));
+        var statusChanges = await WithDbAsync(db => db.ProjectActivities.CountAsync(item =>
+            item.ProjectId == seed.ProjectId && item.EventType == "TaskStatusChanged"));
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.EqualTo(SubmissionResult.Success));
@@ -198,9 +201,11 @@ public sealed class TaskDeliverableIntegrationTests
             Assert.That(row.StorageKey, Is.Null);
             Assert.That(row.DeadlineAtSubmission, Is.EqualTo(FutureDeadline));
             Assert.That(row.SubmittedAt, Is.InRange(before, DateTimeOffset.UtcNow));
-            Assert.That(task.Status, Is.EqualTo(startingStatus));
+            Assert.That(task.Status, Is.EqualTo(ProjectTaskStatus.InProgress));
             Assert.That(task.ApprovedAt, Is.Null);
             Assert.That(completedAssignments, Is.Zero);
+            Assert.That(statusChanges, Is.EqualTo(startingStatus == ProjectTaskStatus.NotStarted ? 1 : 0),
+                "The automatic start is audited once; another upload must not replay the transition.");
             Assert.That(activity.ActorMemberId, Is.EqualTo(seed.MemberId));
             Assert.That(activity.Description, Does.Contain(task.Title));
         });
@@ -240,6 +245,7 @@ public sealed class TaskDeliverableIntegrationTests
             Assert.That(row.DeadlineAtSubmission, Is.EqualTo(FutureDeadline));
             Assert.That(copy.ToArray(), Is.EqualTo(bytes));
         });
+        Assert.That((await ReadTaskAsync(seed)).Status, Is.EqualTo(ProjectTaskStatus.InProgress));
     }
 
     [TestCase(null)]
@@ -472,7 +478,7 @@ public sealed class TaskDeliverableIntegrationTests
         var submitted = await SubmitAsync(seed, seed.MemberUserId, firstInput);
         var requested = await ChangeStatusAsync(seed, seed.MemberUserId, ProjectTaskStatus.ForReview);
         var locked = await SubmitAsync(seed, seed.CoMemberUserId, revisedInput);
-        var returned = await ReviewAsync(seed, seed.LeaderUserId, approve: false);
+        var returned = await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: "Add the missing test evidence.");
         var revision = await SubmitAsync(seed, seed.CoMemberUserId, revisedInput);
         var requestedAgain = await ChangeStatusAsync(seed, seed.CoMemberUserId, ProjectTaskStatus.ForReview);
         var approved = await ReviewAsync(seed, seed.LeaderUserId, approve: true);
@@ -492,6 +498,9 @@ public sealed class TaskDeliverableIntegrationTests
             Assert.That(task.Status, Is.EqualTo(ProjectTaskStatus.Done));
             Assert.That(task.ApprovedByMemberId, Is.EqualTo(seed.LeaderId));
             Assert.That(task.ApprovedAt, Is.Not.Null);
+            Assert.That(task.RevisionNotes, Is.EqualTo("Add the missing test evidence."));
+            Assert.That(task.ReturnedForRevisionAt, Is.Not.Null,
+                "Approval must preserve the latest revision information as history.");
             Assert.That(assignments, Has.Count.EqualTo(2));
             Assert.That(assignments.All(item => item.CompletedAt == task.ApprovedAt), Is.True);
             Assert.That(submissions.Select(item => item.SubmittedByMemberId),
@@ -527,7 +536,8 @@ public sealed class TaskDeliverableIntegrationTests
         var before = await ReadStateAsync(seed);
 
         // Act
-        var result = await ReviewAsync(seed, seed.MemberUserId, approve);
+        var result = await ReviewAsync(seed, seed.MemberUserId, approve,
+            revisionNotes: approve ? null : "A member cannot issue leader revision instructions.");
 
         // Assert
         Assert.That(result, Is.EqualTo(TaskResult.NotFound));
@@ -812,6 +822,472 @@ public sealed class TaskDeliverableIntegrationTests
         Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
     }
 
+    [TestCase("own")]
+    [TestCase("co-assignee")]
+    [TestCase("removed-assignee")]
+    [TestCase("legacy-not-started")]
+    public async Task Status_CannotSelectNotStartedAfterAnyTaskEvidenceExists(string evidenceSource)
+    {
+        // Arrange: the rule applies to the shared task, including historical submitters.
+        var seed = await SeedAsync();
+        if (evidenceSource == "legacy-not-started")
+        {
+            await AddHistoricalEvidenceAsync(seed, seed.TaskId, seed.CoMemberId);
+        }
+        else
+        {
+            var submitter = evidenceSource == "own" ? seed.MemberUserId : seed.CoMemberUserId;
+            Assert.That(await SubmitAsync(seed, submitter, LinkInput(seed.TaskId)), Is.EqualTo(SubmissionResult.Success));
+            if (evidenceSource == "removed-assignee")
+            {
+                await WithDbAsync(async db =>
+                {
+                    (await db.ProjectMembers.SingleAsync(item => item.Id == seed.CoMemberId)).RemovedAt = RecordedAt;
+                    (await db.TaskAssignments.SingleAsync(item => item.ProjectId == seed.ProjectId
+                        && item.ProjectTaskId == seed.TaskId && item.ProjectMemberId == seed.CoMemberId)).UnassignedAt = RecordedAt;
+                    await db.SaveChangesAsync();
+                });
+            }
+        }
+        var before = await ReadStateAsync(seed);
+
+        // Act
+        var result = await ChangeStatusAsync(seed, seed.MemberUserId, ProjectTaskStatus.NotStarted);
+
+        // Assert
+        Assert.That(result, Is.EqualTo(TaskResult.InvalidStatus));
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before),
+            "Even a legacy NotStarted-to-NotStarted request must be rejected once evidence exists.");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Status_EvidenceForAnotherTaskOrLegacyProjectLevelEvidenceDoesNotBlockThisTask(bool anotherTask)
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.InProgress);
+        int? evidenceTaskId = null;
+        if (anotherTask)
+        {
+            evidenceTaskId = await WithDbAsync(async db =>
+            {
+                var other = new ProjectTask
+                {
+                    ProjectId = seed.ProjectId, Title = "A different task", Deadline = FutureDeadline,
+                    Status = ProjectTaskStatus.InProgress
+                };
+                db.ProjectTasks.Add(other);
+                await db.SaveChangesAsync();
+                return other.Id;
+            });
+        }
+        await AddHistoricalEvidenceAsync(seed, evidenceTaskId, seed.CoMemberId);
+
+        // Act
+        var result = await ChangeStatusAsync(seed, seed.MemberUserId, ProjectTaskStatus.NotStarted);
+
+        // Assert
+        Assert.That(result, Is.EqualTo(TaskResult.Success));
+        Assert.That((await ReadTaskAsync(seed)).Status, Is.EqualTo(ProjectTaskStatus.NotStarted));
+    }
+
+    [Test]
+    public async Task TaskWorkspace_HasSubmittedWorkIncludesPrivateCoAssigneeEvidence()
+    {
+        // Arrange: the viewer has not submitted anything and cannot read the teammate's private notes.
+        var seed = await SeedAsync();
+        var evidence = LinkInput(seed.TaskId);
+        evidence.Notes = "Private co-assignee evidence";
+        Assert.That(await SubmitAsync(seed, seed.CoMemberUserId, evidence), Is.EqualTo(SubmissionResult.Success));
+        await using var scope = NewScope();
+        var controller = TasksController(scope, seed.MemberUserId);
+
+        // Act
+        var response = await controller.Index(seed.ProjectId, CancellationToken.None, seed.TaskId);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<ViewResult>());
+        var workspace = ((ViewResult)response).Model as TaskWorkspace;
+        Assert.That(workspace, Is.Not.Null);
+        var task = workspace!.Tasks.Single(item => item.Id == seed.TaskId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(task.HasSubmittedWork, Is.True,
+                "The Not started option must be unavailable even when the submission's contents are private.");
+            Assert.That(task.Deliverables, Is.Empty);
+            Assert.That(task.Status, Is.EqualTo(ProjectTaskStatus.InProgress));
+        });
+    }
+
+    [Test]
+    public async Task Submit_WhenUploadFails_DoesNotStartTheTaskOrKeepAPartialFile()
+    {
+        // Arrange
+        var seed = await SeedAsync();
+        var before = await ReadStateAsync(seed);
+        var files = StoredFiles();
+        var input = new SubmitDeliverableInput { TaskId = seed.TaskId, File = new FailingUpload() };
+
+        // Act
+        var exception = Assert.ThrowsAsync<IOException>(async () =>
+            await SubmitAsync(seed, seed.MemberUserId, input));
+
+        // Assert
+        Assert.That(exception, Is.Not.Null);
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+        Assert.That(StoredFiles(), Is.EqualTo(files));
+    }
+
+    [Test]
+    public async Task ReturnForRevision_TrimsNotesAndStoresTheReturnTimeAndAuditTogether()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        var before = DateTimeOffset.UtcNow;
+        const string notes = "Add the missing screenshots and explain the result.";
+
+        // Act
+        var result = await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: "  " + notes + "\r\n");
+
+        // Assert
+        var task = await ReadTaskAsync(seed);
+        var activity = await WithDbAsync(db => db.ProjectActivities.AsNoTracking()
+            .SingleAsync(item => item.ProjectId == seed.ProjectId && item.EventType == "TaskReturned"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.EqualTo(TaskResult.Success));
+            Assert.That(task.Status, Is.EqualTo(ProjectTaskStatus.InProgress));
+            Assert.That(task.RevisionNotes, Is.EqualTo(notes));
+            Assert.That(task.ReturnedForRevisionAt, Is.Not.Null);
+            Assert.That(task.ReturnedForRevisionAt!.Value, Is.InRange(before, DateTimeOffset.UtcNow));
+            Assert.That(task.ApprovedAt, Is.Null);
+            Assert.That(activity.ActorMemberId, Is.EqualTo(seed.LeaderId));
+            Assert.That(activity.Description, Does.Contain(notes));
+            Assert.That(activity.Description, Does.Contain(task.Title));
+            Assert.That(activity.OccurredAt, Is.EqualTo(task.ReturnedForRevisionAt));
+        });
+    }
+
+    [Test]
+    public async Task ReturnForRevision_BlankLaterNotesClearTheLatestNoteButPreservePreviousAudit()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        const string firstNotes = "Clarify the test results.";
+        Assert.That(await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: firstNotes),
+            Is.EqualTo(TaskResult.Success));
+        var previousTask = await ReadTaskAsync(seed);
+        var previousAudit = await WithDbAsync(db => db.ProjectActivities.AsNoTracking()
+            .SingleAsync(item => item.ProjectId == seed.ProjectId && item.EventType == "TaskReturned"));
+        Assert.That(await ChangeStatusAsync(seed, seed.MemberUserId, ProjectTaskStatus.ForReview), Is.EqualTo(TaskResult.Success));
+        var secondReturnStarted = DateTimeOffset.UtcNow;
+
+        // Act
+        var result = await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: " \r\n\t ");
+
+        // Assert
+        var task = await ReadTaskAsync(seed);
+        var audits = await WithDbAsync(db => db.ProjectActivities.AsNoTracking()
+            .Where(item => item.ProjectId == seed.ProjectId && item.EventType == "TaskReturned")
+            .OrderBy(item => item.Id).ToListAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.EqualTo(TaskResult.Success));
+            Assert.That(task.RevisionNotes, Is.Null);
+            Assert.That(task.ReturnedForRevisionAt, Is.GreaterThanOrEqualTo(previousTask.ReturnedForRevisionAt));
+            Assert.That(task.ReturnedForRevisionAt!.Value, Is.InRange(secondReturnStarted, DateTimeOffset.UtcNow));
+            Assert.That(audits, Has.Count.EqualTo(2));
+            Assert.That(audits[0].Id, Is.EqualTo(previousAudit.Id));
+            Assert.That(audits[0].Description, Is.EqualTo(previousAudit.Description));
+            Assert.That(audits[0].OccurredAt, Is.EqualTo(previousAudit.OccurredAt));
+            Assert.That(audits[1].Description, Does.Not.Contain(firstNotes));
+        });
+    }
+
+    [TestCase(1000, TaskResult.Success)]
+    [TestCase(1001, TaskResult.InvalidRevisionNotes)]
+    public async Task ReturnForRevision_EnforcesTheNoteLengthAtTheServiceBoundary(int length, TaskResult expected)
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        var before = await ReadStateAsync(seed);
+        var notes = new string('n', length);
+
+        // Act: bypass MVC to exercise the write-path validation itself.
+        var result = await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: notes);
+
+        // Assert
+        Assert.That(result, Is.EqualTo(expected));
+        if (expected == TaskResult.Success)
+        {
+            var task = await ReadTaskAsync(seed);
+            Assert.Multiple(() =>
+            {
+                Assert.That(task.RevisionNotes, Is.EqualTo(notes));
+                Assert.That(task.ReturnedForRevisionAt, Is.Not.Null);
+                Assert.That(task.Status, Is.EqualTo(ProjectTaskStatus.InProgress));
+            });
+        }
+        else
+        {
+            Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReturnForRevision_ClosedProjectCannotReceiveRevisionNotes(bool archived)
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        await WithDbAsync(async db =>
+        {
+            var project = await db.Projects.SingleAsync(item => item.Id == seed.ProjectId);
+            if (archived) project.ArchivedAt = RecordedAt;
+            else project.CompletedAt = RecordedAt;
+            await db.SaveChangesAsync();
+        });
+        var before = await ReadStateAsync(seed);
+
+        // Act
+        var result = await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: "Requested changes");
+
+        // Assert
+        Assert.That(result, Is.EqualTo(TaskResult.ReadOnly));
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task ReturnForRevision_SaveFailureRollsBackNotesTimestampStatusAndActivity()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        var before = await ReadStateAsync(seed);
+        failure.ReturnProjectId = seed.ProjectId;
+
+        // Act
+        var exception = Assert.ThrowsAsync<DbUpdateException>(async () =>
+            await ReviewAsync(seed, seed.LeaderUserId, approve: false, revisionNotes: "Changes that must roll back."));
+
+        // Assert
+        Assert.That(exception, Is.Not.Null);
+        Assert.That(failure.WasTriggered, Is.True);
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Status_ForReviewRequiresConfirmation_OpeningThenCancellingDoesNotWrite()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.InProgress);
+        var before = await ReadStateAsync(seed);
+        await using var scope = NewScope();
+        var controller = TasksController(scope, seed.MemberUserId);
+
+        // Act: the first POST opens the confirmation; cancelling means no confirmed POST.
+        var response = await controller.Status(seed.ProjectId, seed.TaskId, ProjectTaskStatus.ForReview,
+            CancellationToken.None);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<ViewResult>());
+        var view = (ViewResult)response;
+        var confirmation = view.Model as TaskWorkflowConfirmation;
+        Assert.That(confirmation, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(view.ViewName, Is.EqualTo("ConfirmWorkflow"));
+            Assert.That(confirmation!.TaskId, Is.EqualTo(seed.TaskId));
+            Assert.That(confirmation.ProjectId, Is.EqualTo(seed.ProjectId));
+            Assert.That(confirmation.IsRevision, Is.False);
+        });
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Status_ConfirmedForReviewChangesTheTaskOnceAndLocksFurtherSubmissions()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.InProgress);
+        await using var scope = NewScope();
+        var controller = TasksController(scope, seed.MemberUserId);
+
+        // Act
+        var response = await controller.Status(seed.ProjectId, seed.TaskId, ProjectTaskStatus.ForReview,
+            CancellationToken.None, confirmed: true);
+        var lateUpload = await SubmitAsync(seed, seed.CoMemberUserId, LinkInput(seed.TaskId));
+
+        // Assert
+        Assert.That(response, Is.TypeOf<RedirectToActionResult>());
+        Assert.That((await ReadTaskAsync(seed)).Status, Is.EqualTo(ProjectTaskStatus.ForReview));
+        Assert.That(lateUpload, Is.EqualTo(SubmissionResult.TaskLocked));
+        Assert.That(await WithDbAsync(db => db.ProjectActivities.CountAsync(item =>
+            item.ProjectId == seed.ProjectId && item.EventType == "TaskStatusChanged")), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Review_UnconfirmedReturnShowsOptionalNotesWithoutChangingTheTask()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        var before = await ReadStateAsync(seed);
+        const string notes = "Please add the result screenshot.";
+        await using var scope = NewScope();
+        var controller = TasksController(scope, seed.LeaderUserId);
+
+        // Act
+        var response = await controller.Review(seed.ProjectId, seed.TaskId, approve: false,
+            ct: CancellationToken.None, revisionNotes: notes);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<ViewResult>());
+        var view = (ViewResult)response;
+        var confirmation = view.Model as TaskWorkflowConfirmation;
+        Assert.That(confirmation, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(view.ViewName, Is.EqualTo("ConfirmWorkflow"));
+            Assert.That(confirmation!.IsRevision, Is.True);
+            Assert.That(confirmation.RevisionNotes, Is.EqualTo(notes));
+            Assert.That(confirmation.TaskId, Is.EqualTo(seed.TaskId));
+        });
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Review_ConfirmedReturnPersistsTheLeaderNotes()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        const string notes = "Explain the test case that failed.";
+        await using var scope = NewScope();
+        var controller = TasksController(scope, seed.LeaderUserId);
+
+        // Act
+        var response = await controller.Review(seed.ProjectId, seed.TaskId, approve: false,
+            ct: CancellationToken.None, revisionNotes: notes, confirmed: true);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<RedirectToActionResult>());
+        var task = await ReadTaskAsync(seed);
+        Assert.Multiple(() =>
+        {
+            Assert.That(task.Status, Is.EqualTo(ProjectTaskStatus.InProgress));
+            Assert.That(task.RevisionNotes, Is.EqualTo(notes));
+            Assert.That(task.ReturnedForRevisionAt, Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public async Task Review_ConfirmedOverlongNotesReopenConfirmationAndPreserveTheTypedText()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        var before = await ReadStateAsync(seed);
+        var notes = new string('n', 1001);
+        await using var scope = NewScope();
+        var controller = TasksController(scope, seed.LeaderUserId);
+
+        // Act
+        var response = await controller.Review(seed.ProjectId, seed.TaskId, approve: false,
+            ct: CancellationToken.None, revisionNotes: notes, confirmed: true);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<ViewResult>());
+        var view = (ViewResult)response;
+        var confirmation = view.Model as TaskWorkflowConfirmation;
+        Assert.That(confirmation, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(view.ViewName, Is.EqualTo("ConfirmWorkflow"));
+            Assert.That(confirmation!.RevisionNotes, Is.EqualTo(notes));
+            Assert.That(confirmation.IsRevision, Is.True);
+            Assert.That(controller.ModelState.IsValid, Is.False);
+        });
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Status_ConfirmedRequestRechecksAssignmentAfterTheConfirmationWasOpened()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.InProgress);
+        await using (var promptScope = NewScope())
+        {
+            var prompt = await TasksController(promptScope, seed.MemberUserId).Status(seed.ProjectId, seed.TaskId,
+                ProjectTaskStatus.ForReview, CancellationToken.None);
+            Assert.That(prompt, Is.TypeOf<ViewResult>());
+        }
+        await WithDbAsync(async db =>
+        {
+            (await db.TaskAssignments.SingleAsync(item => item.ProjectId == seed.ProjectId
+                && item.ProjectTaskId == seed.TaskId && item.ProjectMemberId == seed.MemberId)).UnassignedAt = RecordedAt;
+            await db.SaveChangesAsync();
+        });
+        var before = await ReadStateAsync(seed);
+        await using var confirmScope = NewScope();
+
+        // Act
+        var response = await TasksController(confirmScope, seed.MemberUserId).Status(seed.ProjectId, seed.TaskId,
+            ProjectTaskStatus.ForReview, CancellationToken.None, confirmed: true);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<NotFoundResult>());
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Review_ConfirmedReturnRechecksLeadershipAfterTheConfirmationWasOpened()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        await using (var promptScope = NewScope())
+        {
+            var prompt = await TasksController(promptScope, seed.LeaderUserId).Review(seed.ProjectId, seed.TaskId,
+                approve: false, ct: CancellationToken.None);
+            Assert.That(prompt, Is.TypeOf<ViewResult>());
+        }
+        await WithDbAsync(async db =>
+        {
+            (await db.ProjectMembers.SingleAsync(item => item.Id == seed.LeaderId)).IsLeader = false;
+            (await db.ProjectMembers.SingleAsync(item => item.Id == seed.CoMemberId)).IsLeader = true;
+            await db.SaveChangesAsync();
+        });
+        var before = await ReadStateAsync(seed);
+        await using var confirmScope = NewScope();
+
+        // Act
+        var response = await TasksController(confirmScope, seed.LeaderUserId).Review(seed.ProjectId, seed.TaskId,
+            approve: false, ct: CancellationToken.None, revisionNotes: "Stale instructions", confirmed: true);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<NotFoundResult>());
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Review_StaleConfirmedReturnCannotReopenAnAlreadyApprovedTask()
+    {
+        // Arrange
+        var seed = await SeedAsync(ProjectTaskStatus.ForReview);
+        await using (var promptScope = NewScope())
+        {
+            var prompt = await TasksController(promptScope, seed.LeaderUserId).Review(seed.ProjectId, seed.TaskId,
+                approve: false, ct: CancellationToken.None);
+            Assert.That(prompt, Is.TypeOf<ViewResult>());
+        }
+        Assert.That(await ReviewAsync(seed, seed.LeaderUserId, approve: true), Is.EqualTo(TaskResult.Success));
+        var before = await ReadStateAsync(seed);
+        await using var confirmScope = NewScope();
+
+        // Act
+        var response = await TasksController(confirmScope, seed.LeaderUserId).Review(seed.ProjectId, seed.TaskId,
+            approve: false, ct: CancellationToken.None, revisionNotes: "Old confirmation", confirmed: true);
+
+        // Assert
+        Assert.That(response, Is.TypeOf<RedirectToActionResult>());
+        Assert.That(await ReadStateAsync(seed), Is.EqualTo(before));
+    }
+
     private AsyncServiceScope NewScope() =>
         (provider ?? throw new InvalidOperationException("Test services are unavailable.")).CreateAsyncScope();
 
@@ -871,9 +1347,9 @@ public sealed class TaskDeliverableIntegrationTests
         WithDbAsync(db => new ProjectTaskService(db, new ProjectWorkspaceService(db))
             .UpdateStatusAsync(seed.ProjectId, seed.TaskId, userId, status, CancellationToken.None));
 
-    private Task<TaskResult> ReviewAsync(Scenario seed, string userId, bool approve) =>
+    private Task<TaskResult> ReviewAsync(Scenario seed, string userId, bool approve, string? revisionNotes = null) =>
         WithDbAsync(db => new ProjectTaskService(db, new ProjectWorkspaceService(db))
-            .ReviewAsync(seed.ProjectId, seed.TaskId, userId, approve, CancellationToken.None));
+            .ReviewAsync(seed.ProjectId, seed.TaskId, userId, approve, CancellationToken.None, revisionNotes));
 
     private Task<ProjectTask> ReadTaskAsync(Scenario seed) =>
         WithDbAsync(db => db.ProjectTasks.AsNoTracking().SingleAsync(item => item.Id == seed.TaskId));
@@ -882,6 +1358,7 @@ public sealed class TaskDeliverableIntegrationTests
     {
         var task = await db.ProjectTasks.AsNoTracking().SingleAsync(item => item.Id == seed.TaskId);
         return new StoredState(task.Status, task.ApprovedAt, task.ApprovedByMemberId,
+            task.RevisionNotes, task.ReturnedForRevisionAt,
             await db.Deliverables.CountAsync(item => item.ProjectId == seed.ProjectId),
             await db.ProjectActivities.CountAsync(item => item.ProjectId == seed.ProjectId),
             await db.TaskAssignments.CountAsync(item => item.ProjectId == seed.ProjectId && item.CompletedAt != null));
@@ -952,6 +1429,20 @@ public sealed class TaskDeliverableIntegrationTests
         return user;
     }
 
+    private async Task AddHistoricalEvidenceAsync(Scenario seed, int? taskId, int submitterId)
+    {
+        await WithDbAsync(async db =>
+        {
+            db.Deliverables.Add(new Deliverable
+            {
+                ProjectId = seed.ProjectId, ProjectTaskId = taskId, SubmittedByMemberId = submitterId,
+                SubmittedAt = RecordedAt, LinkUrl = "https://example.test/historical-task-evidence",
+                DeadlineAtSubmission = taskId.HasValue ? FutureDeadline : null
+            });
+            await db.SaveChangesAsync();
+        });
+    }
+
     private static SubmitDeliverableInput LinkInput(int? taskId) =>
         new() { TaskId = taskId, LinkUrl = "https://example.test/teamtrack/evidence" };
 
@@ -994,9 +1485,27 @@ public sealed class TaskDeliverableIntegrationTests
         public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
     }
 
+    private sealed class FailingUpload : IFormFile
+    {
+        public string ContentType => "text/plain";
+        public string ContentDisposition => string.Empty;
+        public IHeaderDictionary Headers { get; set; } = new HeaderDictionary();
+        public long Length => 3;
+        public string Name => "File";
+        public string FileName => "partial-evidence.txt";
+        public Stream OpenReadStream() => throw new NotSupportedException();
+        public void CopyTo(Stream target) => throw new IOException("Injected upload read failure.");
+        public async Task CopyToAsync(Stream target, CancellationToken cancellationToken = default)
+        {
+            await target.WriteAsync(new byte[] { 1 }, cancellationToken);
+            throw new IOException("Injected upload read failure after a partial write.");
+        }
+    }
+
     private sealed class FailDeliverableSaveInterceptor : SaveChangesInterceptor
     {
         public int? ProjectId { get; set; }
+        public int? ReturnProjectId { get; set; }
         public bool WasTriggered { get; set; }
 
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
@@ -1009,6 +1518,14 @@ public sealed class TaskDeliverableIntegrationTests
                 WasTriggered = true;
                 throw new DbUpdateException("Injected failure before saving task evidence.");
             }
+            if (ReturnProjectId is int returnProjectId && eventData.Context is { } returnDb
+                && returnDb.ChangeTracker.Entries<ProjectActivity>().Any(entry =>
+                    entry.State == EntityState.Added && entry.Entity.ProjectId == returnProjectId
+                    && entry.Entity.EventType == "TaskReturned"))
+            {
+                WasTriggered = true;
+                throw new DbUpdateException("Injected failure before saving revision instructions.");
+            }
             return ValueTask.FromResult(result);
         }
     }
@@ -1017,5 +1534,6 @@ public sealed class TaskDeliverableIntegrationTests
         string CoMemberUserId, string OutsiderUserId, int LeaderId, int MemberId, int CoMemberId);
 
     private sealed record StoredState(ProjectTaskStatus Status, DateTimeOffset? ApprovedAt,
-        int? ApprovedByMemberId, int DeliverableCount, int ActivityCount, int CompletedAssignmentCount);
+        int? ApprovedByMemberId, string? RevisionNotes, DateTimeOffset? ReturnedForRevisionAt,
+        int DeliverableCount, int ActivityCount, int CompletedAssignmentCount);
 }

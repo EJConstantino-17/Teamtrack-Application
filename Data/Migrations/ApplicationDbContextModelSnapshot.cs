@@ -614,6 +614,13 @@ namespace TeamTrack.Data.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("int");
 
+                    b.Property<DateTimeOffset?>("ReturnedForRevisionAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RevisionNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 

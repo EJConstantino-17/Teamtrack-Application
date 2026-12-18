@@ -1,0 +1,48 @@
+@model TaskWorkflowConfirmation
+@using TeamTrack.Services
+@{
+    Layout = "_ProjectWorkspaceLayout";
+    ViewData["WorkspaceProjectId"] = Model.ProjectId;
+    ViewData["Title"] = Model.IsRevision ? "Return for revision" : "Send task for review";
+    ViewData["WorkspacePaneClass"] = "tasks-workspace task-deliverables-workspace";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/task-deliverables.css" asp-append-version="true" />
+}
+
+<header class="dashboard-header"><h1>@ViewData["Title"]</h1></header>
+<section class="dashboard-card task-workflow-confirmation" aria-labelledby="workflow-task-title">
+    <h2 id="workflow-task-title">@Model.TaskTitle</h2>
+    @if (Model.IsRevision)
+    {
+        <p>Return this task to In progress so its assignees can submit revised work. You can add notes about what needs to change.</p>
+    }
+    else
+    {
+        <p>Send this task for the leader's review? This changes the status for all assignees and pauses further submissions until the leader returns it for revision.</p>
+        <p>Make sure everyone's work has been saved before confirming.</p>
+    }
+    <form asp-controller="Tasks" asp-action="@(Model.IsRevision ? "Review" : "Status")" asp-route-projectId="@Model.ProjectId" asp-route-id="@Model.TaskId" method="post">
+        <div asp-validation-summary="All" class="text-danger task-form-errors" role="alert"></div>
+        <input type="hidden" name="confirmed" value="true" />
+        @if (Model.IsRevision)
+        {
+            <input type="hidden" name="approve" value="false" />
+            <div class="mb-3">
+                <label asp-for="RevisionNotes" class="form-label">Revision notes <span class="text-body-secondary">(optional)</span></label>
+                <textarea asp-for="RevisionNotes" class="form-control" rows="4" maxlength="@TaskWorkflowRules.MaxRevisionNotesLength" placeholder="Tell the assignees what needs to change." aria-describedby="workflow-revision-help workflow-revision-error"></textarea>
+                <span asp-validation-for="RevisionNotes" id="workflow-revision-error" class="text-danger task-field-error"></span>
+                <p id="workflow-revision-help" class="task-field-help">Up to @TaskWorkflowRules.MaxRevisionNotesLength characters. These notes appear in the task.</p>
+            </div>
+        }
+        else
+        {
+            <input type="hidden" name="status" value="ForReview" />
+        }
+        <div class="task-workflow-dialog-actions">
+            <a asp-controller="Tasks" asp-action="Index" asp-route-projectId="@Model.ProjectId" asp-route-openTask="@Model.TaskId" asp-fragment="@($"task-{Model.TaskId}")" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary">@(Model.IsRevision ? "Return for revision" : "Send for review")</button>
+        </div>
+    </form>
+</section>
