@@ -12,6 +12,21 @@
     var restoreGroupFirst = archived && Model.Project.Group.ArchivedAt.HasValue;
     var projectIsFull = Model.Members.Count >= Model.MemberLimit;
     var canInvite = Model.IsLeader && !Model.IsReadOnly && (!projectIsFull || Model.CanInviteToGroup);
+    async Task ProjectConfirmationAsync(string id, string action, string label, string message)
+    {
+        <dialog id="@id" class="task-workflow-dialog" aria-labelledby="@(id)-title" aria-describedby="@(id)-message">
+            <form asp-action="@action" asp-route-id="@Model.Project.Id" method="post">
+                <h2 id="@(id)-title">@(label)?</h2>
+                <p class="task-workflow-dialog-task">@Model.Project.Title</p>
+                <p id="@(id)-message">@message</p>
+                <div class="task-workflow-dialog-actions">
+                    <button type="submit" formmethod="dialog" class="btn btn-outline-secondary" autofocus>Cancel</button>
+                    <button type="submit" name="confirmed" value="true" class="btn btn-primary">@label</button>
+                </div>
+            </form>
+        </dialog>
+    }
+
     string Initials(string name)
     {
         var words = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -72,35 +87,29 @@
                 <div class="project-actions">
                     @if (!Model.IsReadOnly)
                     {
-                        <form asp-action="Complete" asp-route-id="@Model.Project.Id" method="post">
-                            <button type="submit" class="btn btn-sm btn-outline-primary">Mark completed</button>
-                        </form>
+                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                commandfor="project-complete-dialog" command="show-modal" aria-haspopup="dialog">Mark completed</button>
                     }
                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@restoreGroupFirst"
                             commandfor="project-archive-dialog" command="show-modal" aria-haspopup="dialog">@archiveLabel</button>
                 </div>
+                @if (!Model.IsReadOnly)
+                {
+                    await ProjectConfirmationAsync("project-complete-dialog", "Complete", "Mark completed",
+                        "This action cannot be undone. No one will be able to reopen or edit this project. Any open peer evaluation will close.");
+                }
                 @if (restoreGroupFirst)
                 {
                     <p class="form-text">A group manager must restore the group before you can unarchive this project.</p>
                 }
                 else
                 {
-                    <dialog id="project-archive-dialog" class="task-workflow-dialog"
-                            aria-labelledby="archive-title" aria-describedby="archive-message">
-                        <form asp-action="@(archived ? "Unarchive" : "Archive")" asp-route-id="@Model.Project.Id" method="post">
-                            <h2 id="archive-title">@(archiveLabel)?</h2>
-                            <p class="task-workflow-dialog-task">@Model.Project.Title</p>
-                            <p id="archive-message">@(archived
-                                ? Model.Project.CompletedAt.HasValue
-                                    ? "This project will remain completed and read-only. Closed peer evaluations will stay closed."
-                                    : "This project will become active again. Closed peer evaluations will stay closed."
-                                : "Archiving makes this project read-only and preserves all its records. Any open peer evaluation will close.")</p>
-                            <div class="task-workflow-dialog-actions">
-                                <button type="submit" formmethod="dialog" class="btn btn-outline-secondary" autofocus>Cancel</button>
-                                <button type="submit" class="btn btn-primary">@archiveLabel</button>
-                            </div>
-                        </form>
-                    </dialog>
+                    await ProjectConfirmationAsync("project-archive-dialog", archived ? "Unarchive" : "Archive", archiveLabel,
+                        archived
+                            ? Model.Project.CompletedAt.HasValue
+                                ? "This project will remain completed and read-only. Closed peer evaluations will stay closed."
+                                : "This project will become active again. Closed peer evaluations will stay closed."
+                            : "Archiving makes this project read-only and preserves all its records. Any open peer evaluation will close.");
                 }
                 @if (!Model.IsReadOnly && Model.Members.Any(member => !member.IsLeader))
                 {
@@ -207,9 +216,10 @@
 
 @section Scripts {
     <script>
-        const archiveButton = document.querySelector('[commandfor="project-archive-dialog"]');
-        if (archiveButton && !archiveButton.disabled && !("commandForElement" in archiveButton)) {
-            archiveButton.addEventListener("click", () => document.getElementById("project-archive-dialog").showModal());
+        if (!("commandForElement" in HTMLButtonElement.prototype)) {
+            for (const button of document.querySelectorAll('.project-actions [command="show-modal"]:enabled')) {
+                button.addEventListener("click", () => document.getElementById(button.getAttribute("commandfor")).showModal());
+            }
         }
     </script>
 }
