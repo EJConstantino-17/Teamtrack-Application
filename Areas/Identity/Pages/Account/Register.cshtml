@@ -9,33 +9,120 @@
 }
 
 <h1 id="auth-heading">Create an account</h1>
-<p class="auth-description">Use your school email to join your project workspace.</p>
-<form class="auth-register-form" method="post" asp-route-returnUrl="@Model.ReturnUrl">
-    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+
+<p class="auth-description">
+    Use your school email to join your project workspace.
+</p>
+
+<form class="auth-register-form"
+      method="post"
+      asp-route-returnUrl="@Model.ReturnUrl">
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger"
+         role="alert"></div>
+
     <div class="auth-field">
         <label asp-for="Input.FullName"></label>
-        <input asp-for="Input.FullName" class="form-control" autocomplete="name" />
-        <span asp-validation-for="Input.FullName" class="text-danger"></span>
+
+        <input asp-for="Input.FullName"
+               class="form-control"
+               autocomplete="name" />
+
+        <span asp-validation-for="Input.FullName"
+              class="text-danger"></span>
     </div>
+
     <div class="auth-field">
         <label asp-for="Input.Email"></label>
-        <input asp-for="Input.Email" class="form-control" type="email" autocomplete="email" placeholder="you@school.edu" />
-        <span asp-validation-for="Input.Email" class="text-danger"></span>
+
+        <input asp-for="Input.Email"
+               class="form-control"
+               type="email"
+               autocomplete="email"
+               placeholder="you@school.edu" />
+
+        <span asp-validation-for="Input.Email"
+              class="text-danger"></span>
     </div>
+
     <div class="auth-field">
         <label asp-for="Input.Password"></label>
-        <input asp-for="Input.Password" class="form-control" autocomplete="new-password" />
-        <span asp-validation-for="Input.Password" class="text-danger"></span>
+
+        <div class="password-input-wrapper">
+            <input asp-for="Input.Password"
+                   type="password"
+                   class="form-control"
+                   autocomplete="new-password" />
+
+            <button type="button"
+                    class="password-toggle"
+                    data-password-toggle="Input_Password"
+                    aria-label="Show password">
+                Show
+            </button>
+        </div>
+
+        <span asp-validation-for="Input.Password"
+              class="text-danger"></span>
     </div>
+
     <div class="auth-field">
         <label asp-for="Input.ConfirmPassword"></label>
-        <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" />
-        <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
+
+        <div class="password-input-wrapper">
+            <input asp-for="Input.ConfirmPassword"
+                   type="password"
+                   class="form-control"
+                   autocomplete="new-password" />
+
+            <button type="button"
+                    class="password-toggle"
+                    data-password-toggle="Input_ConfirmPassword"
+                    aria-label="Show password">
+                Show
+            </button>
+        </div>
+
+        <span asp-validation-for="Input.ConfirmPassword"
+              class="text-danger"></span>
     </div>
-    <button type="submit" class="btn auth-submit">Create account</button>
+
+    <button type="submit" class="btn auth-submit">
+        Create account
+    </button>
 </form>
-<p class="auth-alternate">Already have an account? <a asp-page="./Login" asp-route-returnUrl="@Model.ReturnUrl">Log in</a></p>
+
+<p class="auth-alternate">
+    Already have an account?
+    <a asp-page="./Login"
+       asp-route-returnUrl="@Model.ReturnUrl">
+        Log in
+    </a>
+</p>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        document.querySelectorAll("[data-password-toggle]").forEach(button => {
+            button.addEventListener("click", function () {
+                const input = document.getElementById(
+                    this.dataset.passwordToggle
+                );
+
+                if (!input) return;
+
+                const isPassword = input.type === "password";
+
+                input.type = isPassword ? "text" : "password";
+                this.textContent = isPassword ? "Hide" : "Show";
+
+                this.setAttribute(
+                    "aria-label",
+                    isPassword ? "Hide password" : "Show password"
+                );
+            });
+        });
+    </script>
 }
