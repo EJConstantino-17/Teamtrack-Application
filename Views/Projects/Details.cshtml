@@ -216,14 +216,14 @@
                         <p class="form-text" data-roster-empty hidden>No matching group members.</p>
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <span class="form-text" role="status" data-roster-status>Choose up to @spots.</span>
-                            <button class="btn btn-sm btn-link" type="button" data-roster-clear hidden>Clear selection</button>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" data-roster-clear hidden>Clear selection</button>
                         </div>
                         <button class="btn btn-sm btn-primary" type="submit">Add to project</button>
                     </form>
                 }
                 @if (Model.CanViewGroup)
                 {
-                    <a class="btn btn-link btn-sm ps-0 mt-2" asp-controller="Groups" asp-action="Details"
+                    <a class="btn btn-outline-primary btn-sm mt-2" asp-controller="Groups" asp-action="Details"
                        asp-route-id="@Model.Project.ProjectGroupId">View group</a>
                 }
             </section>

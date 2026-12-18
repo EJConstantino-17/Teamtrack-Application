@@ -50,9 +50,48 @@
     font-size: .9rem;
 }
 
-.workspace-header .nav-link:is(:hover, :focus-visible, .workspace-nav-current) {
+.workspace-header .nav-link:is(:hover, :focus-visible) {
     background: #e8edff;
     color: var(--workspace-link);
+}
+
+.workspace-header .navbar-collapse .navbar-nav {
+    align-items: center;
+    gap: .75rem;
+}
+
+.workspace-header .account-button {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    max-width: min(25rem, 40vw);
+    padding: .25rem .85rem .25rem .3rem;
+    border: 1px solid #cbd6fc;
+    border-radius: .85rem;
+    background: #f3f6ff;
+    color: var(--workspace-ink);
+    text-decoration: none;
+    font-size: .875rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.account-button:is(:hover, :focus-visible) {
+    background: #e8edff;
+    border-color: var(--workspace-blue);
+}
+
+.account-initials {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: .62rem;
+    background: var(--workspace-blue);
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 700;
 }
 
 .workspace-content {
@@ -110,11 +149,9 @@
     overflow-wrap: anywhere;
 }
 
-.project-back {
-    display: inline-block;
-    margin-bottom: .5rem;
-    color: var(--workspace-link);
-    font-size: .875rem;
+.project-back::before {
+    content: "\2190";
+    margin-right: .4rem;
 }
 
 .project-panel {
@@ -258,7 +295,16 @@
         grid-template-columns: 1fr;
     }
 
-    .workspace-header .navbar-nav {
-        margin-top: .35rem;
+    .workspace-header .navbar-collapse .navbar-nav {
+        align-items: flex-start;
+        margin-top: .75rem;
+    }
+
+    .workspace-header .account-button {
+        max-width: 100%;
+    }
+
+    .workspace-header .navbar-collapse {
+        padding-block: .75rem .25rem;
     }
 }

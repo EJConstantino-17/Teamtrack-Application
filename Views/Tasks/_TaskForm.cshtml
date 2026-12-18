@@ -58,6 +58,6 @@
     <button type="submit" class="btn btn-primary @(isCreate ? "w-100" : null)">@(isCreate ? "Assign task" : "Save task")</button>
     @if (!isCreate)
     {
-        <a asp-action="Index" asp-route-projectId="@projectId" class="btn btn-link">Cancel</a>
+        <a asp-action="Index" asp-route-projectId="@projectId" class="btn btn-outline-secondary">Cancel</a>
     }
 </form>

@@ -7,7 +7,7 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
 }
-<a asp-controller="Projects" asp-action="Index" class="project-back">My Tracks</a>
+<a asp-controller="Projects" asp-action="Index" class="btn btn-outline-primary btn-sm project-back mb-2">My Tracks</a>
 <header class="project-heading"><h1>Create group</h1></header>
 <p class="group-intro">Start with your group name. You can invite teammates before creating the first project.</p>
 <form asp-action="Create" method="post" class="project-panel project-form-panel group-create-form">
@@ -36,6 +36,6 @@
     }
     <div class="project-actions">
         <button type="submit" class="btn btn-primary">Create group</button>
-        <a asp-controller="Projects" asp-action="Index" class="btn btn-link">Cancel</a>
+        <a asp-controller="Projects" asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
     </div>
 </form>
