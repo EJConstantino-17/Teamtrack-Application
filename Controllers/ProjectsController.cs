@@ -28,6 +28,7 @@ public class ProjectsController(
         return View(new MyProjectsViewModel
         {
             Groups = await groupWorkspaces.GetTracksAsync(user.Id, ct),
+            FormerGroups = await groupWorkspaces.GetFormerGroupsAsync(user.Id, ct),
             GroupInvitations = await groupWorkspaces.GetInvitationsAsync(user.Id, ct),
             ExpandedGroupId = groupId
         });
@@ -211,8 +212,9 @@ public class ProjectsController(
     }
 
     [HttpPost]
-    public async Task<IActionResult> RemoveMember(int id, int memberId, CancellationToken ct) =>
-        WorkspaceResponse(id, await workspaces.RemoveAsync(id, memberId, UserId, ct), "Member removed.");
+    public async Task<IActionResult> RemoveMember(int id, int memberId, CancellationToken ct, [FromForm] bool confirmed = false) =>
+        confirmed ? WorkspaceResponse(id, await workspaces.RemoveAsync(id, memberId, UserId, ct), "Member removed from this project.")
+            : Notice(id, "Confirm the member removal first.");
 
     [HttpPost]
     public async Task<IActionResult> TransferLeadership(int id, int memberId, CancellationToken ct) =>

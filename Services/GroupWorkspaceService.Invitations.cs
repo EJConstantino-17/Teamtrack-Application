@@ -90,6 +90,7 @@ public sealed partial class GroupWorkspaceService
                     member.JoinedAt = DateTimeOffset.UtcNow;
                     member.RemovedAt = null;
                     member.IsManager = false;
+                    await JoinExistingProjectsAsync(id, userId, member.JoinedAt, ct);
                 }
             }
             db.GroupInvitations.Remove(invitation);
@@ -97,6 +98,27 @@ public sealed partial class GroupWorkspaceService
             await transaction.CommitAsync(ct);
             return new(GroupStatus.Success, GroupId: id);
         });
+
+    private async Task JoinExistingProjectsAsync(int groupId, string userId, DateTimeOffset now, CancellationToken ct)
+    {
+        // The group lock and serializable transaction cover the roster checks through SaveChanges.
+        // A prior removal requires the project leader to explicitly add the member back.
+        var projectIds = await db.Projects
+            .Where(p => p.ProjectGroupId == groupId && p.CompletedAt == null && p.ArchivedAt == null
+                && !db.ProjectMembers.Any(m => m.ProjectId == p.Id && m.UserId == userId)
+                && !db.PeerEvaluations.Any(e => e.ProjectId == p.Id && e.ClosedAt == null)
+                && db.ProjectMembers.Count(m => m.ProjectId == p.Id && m.RemovedAt == null)
+                    < ProjectWorkspaceService.MemberLimit)
+            .Select(p => p.Id).ToListAsync(ct);
+
+        var workspace = new ProjectWorkspaceService(db);
+        foreach (var projectId in projectIds)
+        {
+            var member = new ProjectMember { ProjectId = projectId, UserId = userId, JoinedAt = now };
+            db.ProjectMembers.Add(member);
+            workspace.Log(member, "MemberAdded", "Joined the project by accepting a group invitation.", now);
+        }
+    }
 
     private Task ClearGroupInvitationsAsync(int id, CancellationToken ct, string? userId = null) =>
         db.GroupInvitations.Where(i => i.InvitedBy.GroupId == id &&

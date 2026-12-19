@@ -440,23 +440,9 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         }
 
         var now = DateTimeOffset.UtcNow;
-        var isSoleAssignee = await db.TaskAssignments.AnyAsync(assignment =>
-            assignment.ProjectId == id && assignment.ProjectMemberId == member.Id
-            && assignment.UnassignedAt == null && assignment.Task.Status != ProjectTaskStatus.Done
-            && !db.TaskAssignments.Any(other => other.ProjectId == id
-                && other.ProjectTaskId == assignment.ProjectTaskId && other.ProjectMemberId != member.Id
-                && other.UnassignedAt == null && other.Member.RemovedAt == null), ct);
-        if (isSoleAssignee)
+        if (!await ReleaseOpenAssignmentsAsync([member.Id], now, ct))
         {
             return WorkspaceResult.ReassignmentRequired;
-        }
-
-        var openAssignments = await db.TaskAssignments.Where(assignment =>
-            assignment.ProjectId == id && assignment.ProjectMemberId == member.Id
-            && assignment.UnassignedAt == null && assignment.Task.Status != ProjectTaskStatus.Done).ToListAsync(ct);
-        foreach (var assignment in openAssignments)
-        {
-            assignment.UnassignedAt = now;
         }
 
         member.RemovedAt = now;
@@ -464,6 +450,22 @@ public sealed class ProjectWorkspaceService(ApplicationDbContext db)
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return WorkspaceResult.Success;
+    }
+
+    internal async Task<bool> ReleaseOpenAssignmentsAsync(int[] memberIds, DateTimeOffset now, CancellationToken ct)
+    {
+        if (memberIds.Length == 0) return true;
+        var open = db.TaskAssignments.Where(a => memberIds.Contains(a.ProjectMemberId)
+            && a.UnassignedAt == null && a.Task.Status != ProjectTaskStatus.Done
+            && !db.PeerEvaluations.Any(e => e.ProjectId == a.ProjectId && e.ClosedAt != null));
+        if (await open.AnyAsync(a => !db.TaskAssignments.Any(other => other.ProjectId == a.ProjectId
+            && other.ProjectTaskId == a.ProjectTaskId && other.ProjectMemberId != a.ProjectMemberId
+            && other.UnassignedAt == null && other.Member.RemovedAt == null), ct))
+            return false;
+
+        foreach (var assignment in await open.ToListAsync(ct))
+            assignment.UnassignedAt = now;
+        return true;
     }
 
     public async Task<WorkspaceResult> TransferLeadershipAsync(
