@@ -107,7 +107,7 @@ public sealed class GroupsController(
         var result = await groups.RespondAsync(id, userId, accept.Value, ct);
         if (result.Succeeded && accept.Value)
         {
-            TempData["GroupNotice"] = "You joined the group. Existing project memberships have not changed.";
+            TempData["GroupNotice"] = "You joined the group. Your projects are listed below.";
             return RedirectToAction(nameof(Details), new { id = result.GroupId });
         }
         TempData["InvitationNoticeKind"] = result.Succeeded ? "success" : "warning";
