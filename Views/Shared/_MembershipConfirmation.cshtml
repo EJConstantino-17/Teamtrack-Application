@@ -1,0 +1,16 @@
+@model (string Label, string Name, string Message)
+@{
+    var id = $"membership-{Guid.NewGuid():N}";
+}
+<button type="button" commandfor="@id" command="show-modal" aria-haspopup="dialog" class="btn btn-sm btn-outline-danger">
+    @Model.Label <span class="visually-hidden">@Model.Name</span>
+</button>
+<dialog id="@id" class="task-workflow-dialog" aria-labelledby="@(id)-title" aria-describedby="@(id)-message">
+    <h2 id="@(id)-title">@Model.Label?</h2>
+    <p class="task-workflow-dialog-task">@Model.Name</p>
+    <p id="@(id)-message">@Model.Message</p>
+    <div class="task-workflow-dialog-actions">
+        <button type="button" commandfor="@id" command="close" class="btn btn-outline-secondary" autofocus>Cancel</button>
+        <button type="submit" name="confirmed" value="true" class="btn btn-danger">@Model.Label</button>
+    </div>
+</dialog>

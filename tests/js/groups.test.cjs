@@ -52,11 +52,29 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 test("My Tracks uses native disclosures and places invitation entry before the groups", () => {
     const view = read("Views/Projects/Index.cshtml");
-    assert.ok(view.indexOf('id="invitation-code-heading"') < view.indexOf('id="tracks-heading"'));
-    assert.match(view, /<details id="track-group-@track.Id"/);
-    assert.match(view, /<summary class="track-summary">/);
-    assert.match(view, /@if \(track.CanCreateProject\)/);
+    const card = read("Views/Projects/_TrackCard.cshtml");
+    assert.match(view, /id="group-invitations-heading"[\s\S]*id="tracks-heading"[\s\S]*id="archived-heading"/);
+    assert.match(view, /PartialAsync\("_TrackCard"/);
+    assert.match(card, /<details id="track-group-@track.Id"/);
+    assert.match(card, /<summary class="track-summary">/);
+    assert.match(card, /@if \(track.CanCreateProject\)/);
     assert.match(view, /asp-controller="Groups" asp-action="Create"/);
+});
+test("former group history has no project or roster links", () => {
+    const history = read("Views/Projects/Index.cshtml").split("@foreach (var former in Model.FormerGroups)")[1];
+    assert.match(history, /@former.Name/);
+    assert.match(history, /Former member/);
+    assert.doesNotMatch(history, /<a\b|_TrackCard|asp-controller/);
+});
+test("group and project removal use a named confirmation with a separate cancel action", () => {
+    for (const area of ["Groups", "Projects"]) {
+        const view = read("Views/" + area + "/Details.cshtml");
+        assert.match(view, /asp-action="RemoveMember"[^]*?PartialAsync\("_MembershipConfirmation", \("Remove from \w+", member.Name,/);
+    }
+    const dialog = read("Views/Shared/_MembershipConfirmation.cshtml");
+    assert.match(dialog, /<dialog[^]*?@Model.Name/);
+    assert.match(dialog, /type="button"[^>]*command="close"[^>]*>Cancel/);
+    assert.match(dialog, /type="submit" name="confirmed" value="true"/);
 });
 test("project creation binds a group ID and displays its name read-only", () => {
     const view = read("Views/Projects/Create.cshtml");

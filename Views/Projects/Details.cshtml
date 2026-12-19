@@ -155,11 +155,11 @@
                                 <span class="text-body-secondary">@(member.IsLeader ? "Leader" : "Member")</span>
                             </div>
                         </div>
-                        @if (Model.IsLeader && !Model.IsReadOnly && !Model.EvaluationClosed && !member.IsLeader)
+                        @if (Model.IsLeader && !Model.IsReadOnly && !Model.EvaluationClosed && !Model.EvaluationOpen && !member.IsLeader)
                         {
                             <form asp-action="RemoveMember" asp-route-id="@Model.Project.Id" method="post">
                                 <input type="hidden" name="memberId" value="@member.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Remove <span class="visually-hidden">@member.Name</span></button>
+                                @await Html.PartialAsync("_MembershipConfirmation", ("Remove from project", member.Name, $"They will lose access to {Model.Project.Title}. Their group membership and other projects will stay the same."))
                             </form>
                         }
                     </li>
@@ -233,11 +233,4 @@
 
 @section Scripts {
     <script src="~/js/project-roster.js" asp-append-version="true"></script>
-    <script>
-        if (!("commandForElement" in HTMLButtonElement.prototype)) {
-            for (const button of document.querySelectorAll('.project-actions [command="show-modal"]:enabled')) {
-                button.addEventListener("click", () => document.getElementById(button.getAttribute("commandfor")).showModal());
-            }
-        }
-    </script>
 }
