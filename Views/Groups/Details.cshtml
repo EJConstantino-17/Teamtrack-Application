@@ -24,6 +24,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/css/task-deliverables.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/groups.css" asp-append-version="true" />
 }
 
@@ -107,7 +108,7 @@
                 }
                 else
                 {
-                    <p class="form-text">New projects include everyone on this roster. Project leaders can add group members to existing projects from Project details. Removing someone here does not remove them from existing projects.</p>
+                    <p class="form-text">Removing a member ends their access to every project in this group. To remove someone from just one project, use Manage project members below.</p>
                     <ul class="group-roster">
                         @foreach (var member in group.Members)
                         {
@@ -120,7 +121,7 @@
                                 {
                                     <form asp-controller="Groups" asp-action="RemoveMember" asp-route-id="@group.Id" method="post">
                                         <input type="hidden" name="memberUserId" value="@member.UserId" />
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove from group<span class="visually-hidden">: @member.Name</span></button>
+                                        @await Html.PartialAsync("_MembershipConfirmation", ("Remove from group", member.Name, $"They will lose access to {group.Name} and all its projects. Any projects they lead will pass to the group leader where possible."))
                                     </form>
                                 }
                             </li>
@@ -141,7 +142,13 @@
                     <ul class="group-project-links">
                         @foreach (var project in Model.Projects)
                         {
-                            <li><a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@project.Id">@project.Title</a></li>
+                            <li>
+                                <a asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@project.Id">@project.Title</a>
+                                @if (project.IsLeader)
+                                {
+                                    <a class="btn btn-sm btn-outline-primary" asp-controller="Projects" asp-action="Details" asp-route-id="@project.Id" asp-fragment="members-heading">Manage project members</a>
+                                }
+                            </li>
                         }
                     </ul>
                 }
@@ -226,22 +233,31 @@
                             <button type="submit" class="btn btn-sm btn-outline-secondary" disabled="@(!group.IsArchived && !group.CanArchive)">@(group.IsArchived ? "Restore group" : "Archive group")</button>
                         </form>
                     </details>
-                    <p class="form-text mb-0">To leave a group with other members, transfer group management first.</p>
+                    @if (group.MemberCount > 1)
+                    {
+                        <p class="form-text mb-0">Transfer group management to another member before leaving.</p>
+                    }
+                    else if (group.HasActiveProjects)
+                    {
+                        <p class="form-text mb-0">Complete or archive active projects before leaving an empty group.</p>
+                    }
                 </section>
             }
-            else
+            @if (!group.IsManager || (group.MemberCount == 1 && !group.HasActiveProjects))
             {
                 <section class="project-panel" aria-labelledby="group-leave-heading">
                     <h2 id="group-leave-heading">Leave group</h2>
-                    <p id="group-leave-help" class="form-text">You will no longer be included in new projects from this group or be able to create projects in it. You keep your memberships and roles in existing projects.</p>
+                    <p id="group-leave-help" class="form-text">Leaving ends access to all projects in this group, including completed and archived projects.</p>
                     @if (group.NeedsRosterReview)
                     {
                         <p id="group-leave-unavailable" class="form-text">Ask the group manager to review the saved roster first. They can exclude you from the confirmed group without changing your existing projects.</p>
                     }
-                    <form asp-controller="Groups" asp-action="Leave" asp-route-id="@group.Id" method="post">
-                        <button type="submit" class="btn btn-outline-danger" disabled="@group.NeedsRosterReview"
-                                aria-describedby="@(group.NeedsRosterReview ? "group-leave-help group-leave-unavailable" : "group-leave-help")">Leave group</button>
-                    </form>
+                    else
+                    {
+                        <form asp-controller="Groups" asp-action="Leave" asp-route-id="@group.Id" method="post">
+                            @await Html.PartialAsync("_MembershipConfirmation", ("Leave group", group.Name, "You will lose access to all projects in this group. Any projects you lead will pass to the group leader where possible."))
+                        </form>
+                    }
                 </section>
             }
         </div>

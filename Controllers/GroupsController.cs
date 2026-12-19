@@ -136,14 +136,20 @@ public sealed class GroupsController(
             "Group management transferred. Project leadership has not changed.", nameof(successorUserId), ct);
 
     [HttpPost]
-    public Task<IActionResult> RemoveMember(int id, string? memberUserId, CancellationToken ct = default) =>
-        ExecuteAsync(id, userId => groups.RemoveMemberAsync(id, memberUserId, userId, ct),
-            "Member removed from the group for future projects. Existing project memberships have not changed.", nameof(memberUserId), ct);
+    public Task<IActionResult> RemoveMember(int id, string? memberUserId, CancellationToken ct = default, [FromForm] bool confirmed = false)
+    {
+        if (!confirmed) ModelState.AddModelError(string.Empty, "Confirm the member removal first.");
+        return ExecuteAsync(id, userId => groups.RemoveMemberAsync(id, memberUserId, userId, ct),
+            "Member removed from the group and all its projects.", nameof(memberUserId), ct);
+    }
 
     [HttpPost]
-    public Task<IActionResult> Leave(int id, CancellationToken ct = default) =>
-        ExecuteAsync(id, userId => groups.LeaveAsync(id, userId, ct),
-            "You left the group. Your existing project memberships have not changed.", string.Empty, ct, redirectToIndex: true);
+    public Task<IActionResult> Leave(int id, CancellationToken ct = default, [FromForm] bool confirmed = false)
+    {
+        if (!confirmed) ModelState.AddModelError(string.Empty, "Confirm that you want to leave first.");
+        return ExecuteAsync(id, userId => groups.LeaveAsync(id, userId, ct),
+            "You left the group and all its projects.", string.Empty, ct, redirectToIndex: true);
+    }
 
     [HttpPost]
     public Task<IActionResult> Archive(int id, CancellationToken ct = default) =>
