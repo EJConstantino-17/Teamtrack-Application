@@ -1,7 +1,7 @@
 @model GroupInvitationPreview
 <article class="border-top pt-3 mt-3">
     <h3 class="h5 text-break">@Model.GroupName</h3>
-    <p class="mb-1">@Model.ManagerName invited you to this group. You’ll join future projects automatically. Existing projects require a project leader to add you.</p>
+    <p class="mb-1">@Model.ManagerName invited you to this group. You'll automatically join future projects and active projects with space. Projects with an open peer evaluation and projects you were removed from are excluded.</p>
     <p class="form-text">Expires @Model.ExpiresAt.ToOffset(TimeSpan.FromHours(8)).ToString("MMM d, yyyy, h:mm tt") Philippine time</p>
     <form asp-controller="Groups" asp-action="Respond" asp-route-id="@Model.Id" method="post" class="d-flex gap-2">
         <button class="btn btn-sm btn-primary" name="accept" value="true" type="submit">Accept</button>

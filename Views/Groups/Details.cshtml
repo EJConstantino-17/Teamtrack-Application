@@ -37,7 +37,7 @@
         }
     </header>
     <p class="group-card-meta">Group #@group.Id · Created by @group.CreatorName · You are a @(group.IsManager ? "group manager" : group.NeedsRosterReview ? "roster candidate" : "member")</p>
-    <p class="group-intro">The group leader can create projects here with the current roster. The new project has its own leader and membership. Group changes do not change the members, leaders, or access of existing projects.</p>
+    <p class="group-intro">The group leader can create projects with the current roster. Each project has its own leader.</p>
 
     @if (TempData["GroupNotice"] is string notice)
     {
@@ -131,7 +131,7 @@
 
             <section class="project-panel" aria-labelledby="group-projects-heading">
                 <h2 id="group-projects-heading">Your projects in this group</h2>
-                <p class="form-text">Only projects you belong to appear here. Joining the group does not open its previous projects.</p>
+                <p class="form-text">Only projects you belong to appear here.</p>
                 @if (Model.Projects.Count == 0)
                 {
                     <p class="text-body-secondary mb-0">You do not belong to a project in this group yet.</p>
@@ -169,7 +169,7 @@
                                 <label class="form-label" for="recipient">Email or username</label>
                                 @Html.TextBox("recipient", null, new { @class = "form-control", maxlength = 256, required = "required",
                                     autocomplete = "off", spellcheck = "false", aria_describedby = "group-invite-help" })
-                                <p class="form-text" id="group-invite-help">Use a registered TeamTrack account. They have seven days to accept in My Tracks. Joining gives them access to future projects only.</p>
+                                <p class="form-text" id="group-invite-help">Use a registered TeamTrack account. They have seven days to accept in My Tracks. They'll join future projects and active projects with space, except those with an open peer evaluation or a prior removal.</p>
                                 <button class="btn btn-sm btn-primary" type="submit">Send invitation</button>
                             </form>
                         }
