@@ -596,12 +596,17 @@ public sealed class GroupWorkspaceIntegrationTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public async Task GroupDeparture_ChangesOnlyFutureProjectMembership(bool leaveVoluntarily)
+    public async Task GroupDeparture_EndsProjectAccessAndKeepsOnlyGroupHistory(bool leaveVoluntarily)
     {
         // Arrange
         var group = await SeedGroupAsync();
         var departing = group.Members[1];
         var oldProject = await SeedProjectAsync(group, leaderId: departing.Id);
+        var archived = await SeedProjectAsync(group);
+        await WithDbAsync(db => db.Projects.Where(p => p.Id == archived.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.ArchivedAt, RecordedAt)));
+        var otherGroup = await SeedGroupAsync();
+        var unrelated = await SeedProjectAsync(otherGroup, [otherGroup.Creator, departing]);
 
         // Act
         var departure = await WithDbAsync(db => leaveVoluntarily
@@ -614,16 +619,74 @@ public sealed class GroupWorkspaceIntegrationTests
         var oldMember = await WithDbAsync(db => db.ProjectMembers.AsNoTracking().SingleAsync(member => member.Id == oldProject.MemberIds[departing.Id]));
         var groupMember = await WithDbAsync(db => db.GroupMembers.AsNoTracking().SingleAsync(member => member.GroupId == group.Id && member.UserId == departing.Id));
         var nextMembers = await WithDbAsync(db => db.ProjectMembers.Where(member => member.ProjectId == next.ProjectId).Select(member => member.UserId).ToListAsync());
+        var tracks = await WithDbAsync(db => new GroupWorkspaceService(db).GetTracksAsync(departing.Id));
+        var history = await WithDbAsync(db => new GroupWorkspaceService(db).GetFormerGroupsAsync(departing.Id));
+        var leader = await WithDbAsync(db => db.ProjectMembers.SingleAsync(m => m.ProjectId == oldProject.Id && m.IsLeader));
+        var details = await WithDbAsync(db => new GroupWorkspaceService(db).GetDetailsAsync(group.Id, departing.Id));
         Assert.Multiple(() =>
         {
             Assert.That(departure.Status, Is.EqualTo(GroupStatus.Success));
             Assert.That(next.Status, Is.EqualTo(GroupStatus.Success));
             Assert.That(groupMember.RemovedAt, Is.Not.Null);
-            Assert.That(oldMember.RemovedAt, Is.Null);
-            Assert.That(oldMember.IsLeader, Is.True);
+            Assert.That(oldMember.RemovedAt, Is.EqualTo(groupMember.RemovedAt));
+            Assert.That(oldMember.IsLeader, Is.False);
+            Assert.That(leader.UserId, Is.EqualTo(group.Creator.Id));
+            Assert.That(tracks.SelectMany(t => t.Projects).Select(p => p.Id), Is.EqualTo(new[] { unrelated.Id }));
+            Assert.That(tracks.Any(t => t.Id == group.Id), Is.False);
+            Assert.That(history.Select(g => g.Id), Is.EqualTo(new[] { group.Id }));
+            Assert.That(details, Is.Null);
             Assert.That(nextMembers, Is.EqualTo(new[] { group.Creator.Id }));
             Assert.That(attemptedReuse.Status, Is.AnyOf(GroupStatus.NotFound, GroupStatus.Forbidden));
         });
+    }
+
+    [TestCase("evaluation")]
+    [TestCase("assignment")]
+    [TestCase("leadership")]
+    public async Task GroupDeparture_WhenOneProjectBlocksRemoval_PreservesAllMemberships(string blocker)
+    {
+        var group = await SeedGroupAsync();
+        var member = group.Members[1];
+        await SeedProjectAsync(group);
+        var project = blocker == "leadership"
+            ? await SeedProjectAsync(group, [member], member.Id)
+            : await SeedProjectAsync(group);
+        await WithDbAsync(async db =>
+        {
+            if (blocker == "evaluation")
+                db.PeerEvaluations.Add(new PeerEvaluation
+                {
+                    ProjectId = project.Id, OpenedByMemberId = project.MemberIds[group.Creator.Id], OpenedAt = RecordedAt
+                });
+            if (blocker == "assignment")
+                db.TaskAssignments.Add(new TaskAssignment
+                {
+                    ProjectId = project.Id, ProjectMemberId = project.MemberIds[member.Id], AssignedAt = RecordedAt,
+                    Task = new ProjectTask { ProjectId = project.Id, Title = "Open task", Deadline = RecordedAt.AddDays(1) }
+                });
+            await db.SaveChangesAsync();
+        });
+
+        var result = await WithDbAsync(db => new GroupWorkspaceService(db).LeaveAsync(group.Id, member.Id));
+        var details = await WithDbAsync(db => new GroupWorkspaceService(db).GetDetailsAsync(group.Id, member.Id));
+        Assert.That(result.Status, Is.EqualTo(blocker == "leadership" ? GroupStatus.TransferRequired : GroupStatus.Conflict));
+        Assert.That(details!.Projects, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task ProjectRemoval_RequiresProjectLeadershipAndKeepsGroupAndSiblingAccess()
+    {
+        var group = await SeedGroupAsync(3);
+        var target = group.Members[1];
+        var project = await SeedProjectAsync(group);
+        var sibling = await SeedProjectAsync(group);
+        Task<WorkspaceResult> RemoveAs(TestUser actor) => WithDbAsync(db => new ProjectWorkspaceService(db)
+            .RemoveAsync(project.Id, project.MemberIds[target.Id], actor.Id, CancellationToken.None));
+
+        Assert.That(await RemoveAs(group.Members[2]), Is.EqualTo(WorkspaceResult.NotFound));
+        Assert.That(await RemoveAs(group.Creator), Is.EqualTo(WorkspaceResult.Success));
+        var details = await WithDbAsync(db => new GroupWorkspaceService(db).GetDetailsAsync(group.Id, target.Id));
+        Assert.That(details!.Projects.Select(p => p.Id), Is.EqualTo(new[] { sibling.Id }));
     }
 
     [TestCase("rename")]

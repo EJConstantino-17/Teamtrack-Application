@@ -1,0 +1,64 @@
+@model (TrackGroup Track, int? ExpandedGroupId)
+@{
+    var track = Model.Track;
+    var roster = track.Roster;
+    var isOpen = Model.ExpandedGroupId == track.Id;
+}
+<details id="track-group-@track.Id" class="project-panel track-card" open="@isOpen">
+    <summary class="track-summary">
+        <span class="track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+        </span>
+        <span class="track-label">
+            <strong>@track.Name</strong>
+            <small>@track.Role · Group #@track.Id · @track.Projects.Count @(track.Projects.Count == 1 ? "project" : "projects")</small>
+        </span>
+        @if (track.IsArchived)
+        {
+            <span class="project-status">Archived</span>
+        }
+        else if (roster?.NeedsRosterReview == true)
+        {
+            <span class="project-status group-status-review">Review roster</span>
+        }
+        <span class="track-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="track-body">
+        @if (track.Projects.Count == 0)
+        {
+            <p class="track-empty text-body-secondary">No projects in this group are available to you yet.</p>
+        }
+        else
+        {
+            <ul class="track-projects">
+                @foreach (var project in track.Projects)
+                {
+                    <li>
+                        <a class="track-project" asp-controller="Dashboard" asp-action="Index" asp-route-projectId="@project.Id">
+                            <span class="track-project-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                            </span>
+                            <span class="track-label"><strong>@project.Title</strong><small>@(project.IsLeader ? "Project leader" : "Project member") · Due @project.TargetEndDate.ToString("MMM d, yyyy")</small></span>
+                            <span class="project-status @(project.Status == "Active" ? "project-status-active" : null)">@project.Status</span>
+                            <span class="track-project-arrow" aria-hidden="true">›</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        @if (roster is not null)
+        {
+            <div class="track-actions">
+                @if (track.CanCreateProject)
+                {
+                    <a asp-controller="Projects" asp-action="Create" asp-route-groupId="@track.Id" class="btn btn-outline-primary">+ Create project</a>
+                }
+                <a asp-controller="Groups" asp-action="Details" asp-route-id="@track.Id" class="btn btn-outline-primary">@(roster.IsManager ? (roster.NeedsRosterReview ? "Review group roster" : "Manage group") : "View group members")</a>
+                @if (!roster.IsManager)
+                {
+                    <small class="text-body-secondary">Only the group leader can create projects here.</small>
+                }
+            </div>
+        }
+    </div>
+</details>

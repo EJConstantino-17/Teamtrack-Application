@@ -51,9 +51,16 @@ public sealed partial class GroupWorkspaceService(ApplicationDbContext db)
             .Where(member => member.UserId == userId && member.RemovedAt == null
                 && member.Project.ProjectGroupId == groupId)
             .OrderBy(member => member.Project.Title)
-            .Select(member => new GroupProjectLink(member.ProjectId, member.Project.Title)).ToListAsync(ct);
+            .Select(member => new GroupProjectLink(member.ProjectId, member.Project.Title, member.IsLeader)).ToListAsync(ct);
         return new(choice, userId, projects);
     }
+
+    public Task<List<FormerGroup>> GetFormerGroupsAsync(string userId, CancellationToken ct = default) =>
+        db.GroupMembers.Where(m => m.UserId == userId && m.RemovedAt != null
+                && !db.ProjectMembers.Any(p => p.Project.ProjectGroupId == m.GroupId
+                    && p.UserId == userId && p.RemovedAt == null))
+            .OrderByDescending(m => m.RemovedAt)
+            .Select(m => new FormerGroup(m.GroupId, m.Group.Name, m.RemovedAt!.Value)).ToListAsync(ct);
 
     public async Task<IReadOnlyList<TrackGroup>> GetTracksAsync(string userId, CancellationToken ct = default)
     {
@@ -327,10 +334,7 @@ public sealed partial class GroupWorkspaceService(ApplicationDbContext db)
                 return new(GroupStatus.TransferRequired, "Transfer group management before the current manager leaves.");
             }
 
-            member.RemovedAt = DateTimeOffset.UtcNow;
-            await RevokeGroupInvitationsAsync(id, member.UserId, ct);
-            return new(GroupStatus.Success,
-                "Member removed from the group roster. Existing project memberships and history remain unchanged.", id);
+            return await DepartAsync(member, false, ct);
         }, ct);
 
     public Task<GroupOperationResult> LeaveAsync(int id, string userId, CancellationToken ct = default) => ExecuteAsync(async () =>
@@ -361,19 +365,61 @@ public sealed partial class GroupWorkspaceService(ApplicationDbContext db)
         {
             return new(GroupStatus.ActiveProjects, "Ask the project leaders to complete or archive all active projects before leaving the group empty.");
         }
-        var now = DateTimeOffset.UtcNow;
-        member.RemovedAt = now;
-        member.IsManager = false;
+        var result = await DepartAsync(member, true, ct);
+        if (!result.Succeeded) return result;
         if (otherMembers.Count == 0)
         {
-            group.ArchivedAt ??= now;
+            group.ArchivedAt ??= member.RemovedAt;
         }
 
-        await RevokeGroupInvitationsAsync(id, userId, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return new(GroupStatus.Success, "You left the group. Your existing project memberships remain available separately.", id);
+        return result;
     });
+
+    // Both callers hold the group lock and commit the entire departure together.
+    private async Task<GroupOperationResult> DepartAsync(GroupMember member, bool voluntary, CancellationToken ct)
+    {
+        var memberships = await db.ProjectMembers.Include(m => m.Project)
+            .Where(m => m.UserId == member.UserId && m.RemovedAt == null && m.Project.ProjectGroupId == member.GroupId)
+            .OrderBy(m => m.ProjectId).ToListAsync(ct);
+        var ids = memberships.Select(m => m.ProjectId).ToArray();
+        if (await db.PeerEvaluations.AnyAsync(e => ids.Contains(e.ProjectId) && e.ClosedAt == null, ct))
+            return new(GroupStatus.Conflict, "Close the open peer evaluation before changing group membership.");
+
+        var led = memberships.Where(m => m.IsLeader).Select(m => m.ProjectId).ToArray();
+        var successors = await db.ProjectMembers.Where(m => led.Contains(m.ProjectId) && m.RemovedAt == null
+                && m.UserId != member.UserId && db.GroupMembers.Any(g => g.GroupId == member.GroupId
+                    && g.UserId == m.UserId && g.IsManager && g.RemovedAt == null))
+            .ToDictionaryAsync(m => m.ProjectId, ct);
+        if (memberships.Any(m => m.IsLeader && !ProjectWorkspaceService.IsReadOnly(m.Project)
+                && !successors.ContainsKey(m.ProjectId)))
+            return new(GroupStatus.TransferRequired, "Transfer project leadership first for projects where the group leader is not a member.");
+
+        var now = DateTimeOffset.UtcNow;
+        var activeIds = memberships.Where(m => !ProjectWorkspaceService.IsReadOnly(m.Project)).Select(m => m.Id).ToArray();
+        var workspace = new ProjectWorkspaceService(db);
+        if (!await workspace.ReleaseOpenAssignmentsAsync(activeIds, now, ct))
+            return new(GroupStatus.Conflict, "Reassign open tasks that have no other assignee before changing group membership.");
+
+        foreach (var membership in memberships)
+        {
+            if (successors.TryGetValue(membership.ProjectId, out var successor))
+            {
+                successor.IsLeader = true;
+                AddActivity(membership, "LeadershipTransferred", "Project leadership passed to the group leader.", now);
+            }
+            membership.RemovedAt = now;
+            membership.IsLeader = false;
+            AddActivity(membership, "MemberRemoved", voluntary
+                ? "Left the project by leaving the group." : "Lost project access after removal from the group.", now);
+        }
+        member.RemovedAt = now;
+        member.IsManager = false;
+        await RevokeGroupInvitationsAsync(member.GroupId, member.UserId, ct);
+        return new(GroupStatus.Success, voluntary ? "You left the group and all its projects."
+            : "Member removed from the group and all its projects.", member.GroupId);
+    }
 
     public Task<GroupOperationResult> SetArchivedAsync(
         int id, bool archived, string userId, CancellationToken ct = default) =>

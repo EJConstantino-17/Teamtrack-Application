@@ -46,7 +46,8 @@ public sealed record GroupChoice(
         + (IsArchived ? " · Archived" : NeedsRosterReview ? " · Review roster" : string.Empty);
 }
 
-public sealed record GroupProjectLink(int Id, string Title);
+public sealed record GroupProjectLink(int Id, string Title, bool IsLeader);
+public sealed record FormerGroup(int Id, string Name, DateTimeOffset RemovedAt);
 
 public sealed record GroupDetailsViewModel(
     GroupChoice Group,
